@@ -3,6 +3,19 @@
   "use strict";
   var A = window.CMS_ADMIN || { base: "", upload: "/admin/?p=upload", media: "/admin/?p=media&json=1", csrf: "", langs: ["es"], defaultLang: "es" };
 
+  /* ---------------- atajos del editor: Ctrl/⌘+S guarda; Ctrl/⌘+Enter guarda y vuelve al sitio (modo simple) ---------------- */
+  document.addEventListener("keydown", function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    var k = e.key.toLowerCase();
+    if (k !== "s" && k !== "enter") return;
+    var form = document.querySelector("form.ad-form-wide");
+    if (!form) return;
+    var btn = k === "enter" ? form.querySelector('button[name="after"][value="sitio"]') : form.querySelector('.ad-sticky-save button[type="submit"]:not([name="after"])');
+    if (!btn) return;
+    e.preventDefault();
+    form.requestSubmit(btn);
+  });
+
   /* ---------------- menú lateral: grupos plegables (recuerda abierto/cerrado) ---------------- */
   document.querySelectorAll(".ad-nav-group").forEach(function (d) {
     var key = "adnav:" + d.getAttribute("data-nav-group");

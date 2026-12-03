@@ -9,6 +9,9 @@ if (admin_is_post()) {
     admin_csrf_check();
     $action = admin_post('action');
     $user = strtolower(admin_post('user'));
+    // un editor (solo modo simple) aquí solo cambia su propia contraseña
+    if (admin_is_editor($me) && $action !== 'me') { admin_flash('Tu usuario solo puede cambiar su propia contraseña.', 'err'); admin_redirect(admin_url('users')); }
+    $admins = count(array_filter($users, fn($x) => !admin_is_editor($x)));
 
     if ($action === 'add') {
         $pass = (string) ($_POST['pass'] ?? '');
@@ -17,7 +20,7 @@ if (admin_is_post()) {
         elseif ($exists) admin_flash('Ese usuario ya existe.', 'err');
         elseif (strlen($pass) < 10) admin_flash('La contraseña debe tener al menos 10 caracteres.', 'err');
         else {
-            $users[] = ['user' => $user, 'name' => admin_post('name') ?: $user, 'hash' => password_hash($pass, PASSWORD_DEFAULT), 'created' => date('Y-m-d')];
+            $users[] = ['user' => $user, 'name' => admin_post('name') ?: $user, 'hash' => password_hash($pass, PASSWORD_DEFAULT), 'created' => date('Y-m-d')] + (admin_post('role') === 'editor' ? ['role' => 'editor'] : []);
             if (cms_json_write(CMS_DATA . '/users.json', $users)) admin_flash('Usuario "' . $user . '" creado.');
             else admin_flash('No se pudo guardar users.json.', 'err');
         }
@@ -42,6 +45,18 @@ if (admin_is_post()) {
             if (cms_json_write(CMS_DATA . '/users.json', $users)) admin_flash('Contraseña actualizada.');
             else admin_flash('No se pudo guardar users.json.', 'err');
         }
+    } elseif ($action === 'role') {   // administrador ↔ editor (solo modo simple)
+        $role = admin_post('role') === 'editor' ? 'editor' : '';
+        $target = array_values(array_filter($users, fn($x) => ($x['user'] ?? '') === $user))[0] ?? null;
+        if (!$target) admin_flash('No se encontró ese usuario.', 'err');
+        elseif ($user === ($me['user'] ?? '')) admin_flash('No puedes cambiar el tipo de tu propio usuario.', 'err');
+        elseif ($role === 'editor' && !admin_is_editor($target) && $admins <= 1) admin_flash('Debe quedar al menos un administrador.', 'err');
+        else {
+            foreach ($users as &$u) if (($u['user'] ?? '') === $user) { if ($role === 'editor') $u['role'] = 'editor'; else unset($u['role']); }
+            unset($u);
+            if (cms_json_write(CMS_DATA . '/users.json', $users)) admin_flash($role === 'editor' ? '«' . $user . '» ahora es editor: solo ve el modo simple.' : '«' . $user . '» ahora es administrador.');
+            else admin_flash('No se pudo guardar users.json.', 'err');
+        }
     } elseif ($action === 'token_create') {   // token para la API (/admin/api/…): se enseña una sola vez
         $types = array_map('strval', (array) ($_POST['types'] ?? []));
         $tok = api_token_create((string) ($me['user'] ?? ''), admin_post('label'), in_array('*', $types, true) || !$types ? ['*'] : $types);
@@ -52,6 +67,7 @@ if (admin_is_post()) {
     } elseif ($action === 'delete') {
         if ($user === ($me['user'] ?? '')) admin_flash('No puedes eliminar tu propio usuario.', 'err');
         elseif (count($users) <= 1) admin_flash('Debe quedar al menos un usuario.', 'err');
+        elseif (!admin_is_editor(array_values(array_filter($users, fn($x) => ($x['user'] ?? '') === $user))[0] ?? []) && $admins <= 1) admin_flash('Debe quedar al menos un administrador.', 'err');
         else {
             $users = array_values(array_filter($users, fn($u) => ($u['user'] ?? '') !== $user));
             if (cms_json_write(CMS_DATA . '/users.json', $users)) admin_flash('Usuario "' . $user . '" eliminado.');
@@ -61,20 +77,32 @@ if (admin_is_post()) {
     admin_redirect(admin_url('users'));
 }
 
-admin_header('Usuarios', 'users');
-?>
+admin_header(admin_is_editor($me) ? 'Tu contraseña' : 'Usuarios', 'users');
+if (admin_is_editor($me)): ?>
+<section class="ad-box ad-form-narrow">
+  <form method="post" class="ad-form" autocomplete="off">
+    <?= admin_csrf_field() ?><input type="hidden" name="action" value="me">
+    <div class="ad-field"><label>Nombre para mostrar</label><input type="text" name="name" value="<?= cms_e($me['name'] ?? '') ?>"></div>
+    <div class="ad-field"><label>Contraseña actual</label><input type="password" name="current" required autocomplete="current-password"></div>
+    <div class="ad-field"><label>Nueva contraseña (mínimo 10)</label><input type="password" name="new" required minlength="10" autocomplete="new-password"></div>
+    <div class="ad-field"><label>Repetir nueva contraseña</label><input type="password" name="repeat" required minlength="10" autocomplete="new-password"></div>
+    <button class="ad-btn" type="submit">Cambiar mi contraseña</button>
+  </form>
+</section>
+<?php admin_footer(); return; endif; ?>
 <?php $newTok = (string) ($_SESSION['api_token_new'] ?? ''); unset($_SESSION['api_token_new']); ?>
-<p class="ad-help">Todos los usuarios tienen los mismos permisos de administración. Tu contraseña la cambias abajo; la de otros se restablece desde su fila.</p>
+<p class="ad-help">Un <strong>administrador</strong> ve todo el panel (y elige entre el modo simple y todas las opciones); un <strong>editor</strong> solo ve el modo simple: cambia páginas, entradas, imágenes y el menú, pero no el diseño, los ajustes ni el sistema. Tu contraseña la cambias abajo; la de otros se restablece desde su fila.</p>
 <div class="ad-grid2">
   <section class="ad-box">
     <h2>Usuarios actuales</h2>
     <table class="ad-table">
-      <thead><tr><th>Usuario</th><th>Nombre</th><th>Creado</th><th></th></tr></thead>
+      <thead><tr><th>Usuario</th><th>Nombre</th><th>Tipo</th><th>Creado</th><th></th></tr></thead>
       <tbody>
 <?php foreach ($users as $u): $self = ($u['user'] ?? '') === ($me['user'] ?? ''); ?>
         <tr>
           <td><strong><?= cms_e($u['user'] ?? '') ?></strong><?= $self ? ' <span class="ad-pill on">tú</span>' : '' ?></td>
           <td><?= cms_e($u['name'] ?? '') ?></td>
+          <td><?php if ($self): ?><?= admin_is_editor($u) ? 'Editor' : 'Administrador' ?><?php else: ?><form method="post" class="ad-inline"><?= admin_csrf_field() ?><input type="hidden" name="action" value="role"><input type="hidden" name="user" value="<?= cms_e($u['user'] ?? '') ?>"><select name="role" onchange="this.form.submit()" aria-label="Tipo de usuario"><option value="">Administrador</option><option value="editor"<?= admin_is_editor($u) ? ' selected' : '' ?>>Editor (solo modo simple)</option></select></form><?php endif; ?></td>
           <td><?= cms_e($u['created'] ?? '—') ?></td>
           <td class="ad-row-actions">
             <details class="ad-details">
@@ -118,6 +146,7 @@ admin_header('Usuarios', 'users');
       <div class="ad-field"><label>Usuario (para entrar)</label><input type="text" name="user" required pattern="[a-z0-9._\-]{3,30}" placeholder="ej. hermano"></div>
       <div class="ad-field"><label>Nombre para mostrar</label><input type="text" name="name" placeholder="Nombre"></div>
       <div class="ad-field"><label>Contraseña (mínimo 10 caracteres)</label><input type="password" name="pass" required minlength="10" autocomplete="new-password"></div>
+      <div class="ad-field"><label>Tipo</label><select name="role"><option value="">Administrador: todo el panel</option><option value="editor">Editor: solo el modo simple (para entregar el sitio a un cliente)</option></select></div>
       <button class="ad-btn" type="submit">Crear usuario</button>
     </form>
   </section>

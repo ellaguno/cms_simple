@@ -17,7 +17,19 @@ Por eso en el panel no encontrarás controles de "margen izquierdo" ni "color de
 2. **Nada se publica hasta que lo marcas como publicado.** Un borrador se puede ver con el enlace de vista previa, pero no aparece en el sitio ni en buscadores.
 3. **El sitio es un árbol.** Hay una portada, páginas que cuelgan de la raíz o de otras páginas, y colecciones como artículos o planes. El Mapa del sitio lo dibuja completo.
 
-## El panel en dos minutos
+## Modo simple y todas las opciones
+
+Al entrar, el panel abre en **modo simple**: tu sitio en un recuadro y un menú corto (Ver y editar, Nueva página, cada colección de contenido, Imágenes y archivos, Menú del sitio, Ayuda).
+
+- **Ver y editar**: navega tu sitio dentro del recuadro, con clics o con «Ir a una página…». Arriba se lee qué página estás viendo, si está visible o en borrador y cuándo se cambió. **Editar esta página** abre su editor. Al pasar el ratón sobre una parte (una sección, la cabecera, el pie o el menú) aparece **Cambiar esta parte**, que abre el editor justo en esa parte.
+- **En el editor**, el modo simple esconde lo avanzado: SEO, fechas de publicación y retiro, la URL, el orden, la cabecera y el pie de cada página, la pestaña Estilo de las secciones y convertir a HTML. Siguen en el formulario y se guardan igual. **Guardar y ver en el sitio** te regresa al recuadro en esa página, y **Deshacer el último guardado** vuelve a como estaba antes.
+- **Todas las opciones** (abajo a la izquierda) abre el panel completo que se describe en el resto de este capítulo, y **Volver al modo simple** regresa. Cada usuario conserva el modo que eligió.
+
+En **Usuarios**, un usuario puede ser **administrador** (todo el panel) o **editor**. Un editor trabaja solo en el modo simple: cambia páginas, entradas, imágenes y el menú, pero no entra a Diseño, Ajustes ni Sistema. Sirve para entregar el sitio a un cliente.
+
+Un tema puede marcar un campo propio como avanzado con `'advanced' => true` para que el modo simple no lo muestre.
+
+## El panel en dos minutos (todas las opciones)
 
 ![Inicio del panel](img/panel-inicio.png)
 

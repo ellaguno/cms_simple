@@ -226,6 +226,16 @@
         card.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     });
+    // ?sec=<id> (desde «Cambiar esta parte» en Ver y editar): esa sección llega abierta y la vista previa baja hasta ella
+    var want = new URLSearchParams(location.search).get("sec");
+    var wanted = want ? list.querySelector('[data-sec][data-sec-id="' + want.replace(/[^a-z0-9_-]/gi, "") + '"]') : null;
+    if (wanted) {
+      wanted.classList.remove("ad-sec-collapsed");
+      list.querySelectorAll(".ad-sec-selected").forEach(function (c) { c.classList.remove("ad-sec-selected"); });
+      wanted.classList.add("ad-sec-selected");
+      window.__cmsSecFocus = true;
+      setTimeout(function () { wanted.scrollIntoView({ block: "start" }); }, 60);
+    }
   });
 
   /* ---------------- aprovechar el ancho: plegar menú del panel y columna de ajustes ---------------- */
@@ -251,7 +261,7 @@
   window.addEventListener("message", function (e) {
     var d = e.data || {};
     if (typeof d.cmsScroll === "number") lastScroll = d.cmsScroll;
-    if (d.cmsReady) { loading = false; frame.contentWindow.postMessage({ cmsScrollTo: lastScroll }, "*"); var sel = document.querySelector(".ad-sec-selected"); if (sel) frame.contentWindow.postMessage({ cmsHighlight: sel.getAttribute("data-sec-id") }, "*"); if (pending) { pending = false; refresh(); } }
+    if (d.cmsReady) { loading = false; frame.contentWindow.postMessage({ cmsScrollTo: lastScroll }, "*"); var sel = document.querySelector(".ad-sec-selected"); if (sel) frame.contentWindow.postMessage({ cmsHighlight: sel.getAttribute("data-sec-id"), cmsScrollIntoView: !!window.__cmsSecFocus }, "*"); window.__cmsSecFocus = false; if (pending) { pending = false; refresh(); } }
   });
   function refresh() {
     if (loading) { pending = true; return; }

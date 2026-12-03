@@ -121,7 +121,10 @@ function admin_field(string $name, array $def, $value): void
     $label = admin_field_label(preg_replace('/^.*\[([^\]]+)\]$/', '$1', $name), $def);
     // 'show_if' => ['otro_campo' => 'valor' | ['a', 'b']]: el panel muestra el campo solo cuando ese control tiene ese valor (JS)
     $showIf = !empty($def['show_if']) && is_array($def['show_if']) ? ' data-show-if=\'' . cms_e(json_encode($def['show_if'], JSON_UNESCAPED_UNICODE)) . '\'' : '';
-    echo '<div class="ad-field ad-field-' . cms_e($def['type'] ?? 'text') . (!empty($def['half']) ? ' ad-field-half' : '') . '"' . $showIf . '><label>' . cms_e($label) . (!empty($def['required']) ? ' <span class="ad-req">*</span>' : '') . '</label>';
+    // 'advanced' => true: el modo simple del panel no lo muestra (sigue en el formulario, así que se guarda igual). El orden
+    // numérico y la cabecera y el pie de cada página lo son de serie (1.58)
+    $adv = !empty($def['advanced']) || (!isset($def['advanced']) && in_array($name, ['order', 'layout_header', 'layout_footer'], true));
+    echo '<div class="ad-field ad-field-' . cms_e($def['type'] ?? 'text') . (!empty($def['half']) ? ' ad-field-half' : '') . ($adv ? ' ad-adv' : '') . '"' . $showIf . '><label>' . cms_e($label) . (!empty($def['required']) ? ' <span class="ad-req">*</span>' : '') . '</label>';
     if (!empty($def['help'])) echo '<p class="ad-help"' . (strpos((string) $def['help'], "\n") !== false ? ' style="white-space:pre-line"' : '') . '>' . cms_e($def['help']) . '</p>';   // con saltos de línea: se respetan (formato de las evaluaciones del aula)
     if (!empty($def['i18n']) && !in_array($def['type'] ?? '', ['category', 'rows'], true)) {
         echo '<div class="ad-langs">';
@@ -364,7 +367,8 @@ function admin_read_item(string $type, array $def, array $fields, array $existin
     if ($slug === '') $errors[] = 'No se pudo generar la URL (slug).';
     if ($slug && $slug !== $orig && is_file(cms_content_dir($type) . '/' . $slug . '.json')) $errors[] = 'Ya existe un elemento con la URL "' . $slug . '".';
     if (!empty($def['tree'])) {
-        if (($new['parent'] ?? '') === '' && in_array($slug, cms_reserved_segments(), true)) $errors[] = 'La URL "' . $slug . '" está reservada por otra sección del sitio; elige otra o ponla bajo una página padre.';
+        // solo al crear o cambiar la URL: una página que ya vive en esa dirección (p. ej. la que dibuja una ruta de 'pages') se guarda
+        if (($new['parent'] ?? '') === '' && in_array($slug, cms_reserved_segments(), true) && !($slug === $orig && ($existing['parent'] ?? '') === '')) $errors[] = 'La URL "' . $slug . '" está reservada por otra sección del sitio; elige otra o ponla bajo una página padre.';
         if (($new['parent'] ?? '') === $slug) $new['parent'] = '';
     }
     $new['slug'] = $slug;

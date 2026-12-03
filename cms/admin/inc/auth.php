@@ -53,6 +53,30 @@ function admin_user(): ?array
     return null;
 }
 
+/**
+ * Modo del panel (1.58): 'simple' (de serie: el sitio en un recuadro, menú corto, editor sin opciones avanzadas) o
+ * 'full' (todas las opciones). Se guarda por usuario en users.json ('mode'); un editor ('role' => 'editor') siempre
+ * está en simple y no puede entrar a Diseño, Ajustes ni Sistema.
+ */
+function admin_is_editor(?array $u = null): bool
+{
+    $u = $u ?? admin_user();
+    return ($u['role'] ?? '') === 'editor';
+}
+function admin_mode(): string
+{
+    $u = admin_user();
+    if (!$u) return 'full';
+    if (admin_is_editor($u)) return 'simple';
+    return ($u['mode'] ?? 'simple') === 'full' ? 'full' : 'simple';
+}
+function admin_simple(): bool { return admin_mode() === 'simple'; }
+/** Páginas del panel a las que entra un editor (las de los paquetes se deciden por su grupo, en admin/index.php). */
+function admin_editor_pages(): array
+{
+    return ['sitio', 'dashboard', 'content', 'edit', 'preview', 'render', 'demo', 'upload', 'media', 'menu', 'map', 'manual', 'estadisticas', 'users', 'password', 'login', 'logout'];
+}
+
 function admin_require_login(): void
 {
     if (!admin_user()) {

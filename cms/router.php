@@ -265,7 +265,7 @@ if ($template === null || !is_file($tplFile)) {
     $tplFile = cms_theme_file('templates/404.php');
     $page += ['title' => $t('not_found_title', '404') . ' · ' . $site, 'desc' => '', 'alt' => $alt('home'), 'noindex' => true];
 }
-if ($template !== '404') cms_lang_negotiate($lang, $page, is_string($type ?? null) ? $type : '', is_array($item ?? null) ? (string) ($item['slug'] ?? '') : '');   // Ajustes → idioma según el visitante
+if ($template !== '404' && !defined('CMS_RESOLVE')) cms_lang_negotiate($lang, $page, is_string($type ?? null) ? $type : '', is_array($item ?? null) ? (string) ($item['slug'] ?? '') : '');   // Ajustes → idioma según el visitante
 $page['canonical'] = cms_abs_url($page['alt'][$lang] ?? cms_url('home', $lang));
 if (is_array($item ?? null) && is_array($item['sections'] ?? null)) $page['sections'] = $item['sections'];
 $GLOBALS['cms_current'] = ['type' => $type, 'item' => is_array($item ?? null) ? $item : null, 'page' => $page, 'lang' => $lang];   // cms_current(), para los ganchos
@@ -273,6 +273,8 @@ $GLOBALS['cms_current'] = ['type' => $type, 'item' => is_array($item ?? null) ? 
 foreach (['header', 'footer'] as $lk) if (($lit = cms_layout($lk, $page)) !== null) $page['sections'] = array_merge((array) ($page['sections'] ?? []), (array) ($lit['sections'] ?? []));
 $GLOBALS['cms_current']['page'] = $page;
 
+// el panel pregunta qué es esta dirección (Ver y editar, admin/?p=sitio&resolve=…): hasta aquí, sin dibujar ni contar la visita
+if (defined('CMS_RESOLVE')) return;
 // estadísticas (lib/stats.php): al terminar, si la página respondió 200 y no es de un bot ni de alguien del panel
 if ($template !== '404') register_shutdown_function('cms_stats_page', $page, is_string($type ?? null) ? $type : '', is_array($item ?? null) ? (string) ($item['slug'] ?? '') : '');
 

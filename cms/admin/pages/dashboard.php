@@ -10,6 +10,7 @@ if (admin_is_post() && admin_post('action') === 'reindex') {
     admin_flash('Índices de contenido reconstruidos.');
     admin_redirect(admin_url());
 }
+if (admin_simple()) admin_redirect(admin_url('sitio'));   // en modo simple, la entrada es el sitio en su recuadro
 admin_header('Inicio', 'dashboard');
 ?>
 <?php if (!$writable): ?>

@@ -23,6 +23,7 @@ function admin_nav(): array
         if (!isset($groups[$gk])) $groups[$gk] = ['group' => $g, 'items' => []];
         $groups[$gk]['items']['content:' . $k] = $entry;
     }
+    $content = ['sitio' => ['Ver y editar', admin_url('sitio')]] + $content;   // el sitio en un recuadro, también en el modo completo
     $content['media'] = ['Medios', admin_url('media')];
     if (cms_config('file_manager', true) !== false) $content['archivos'] = ['Archivos y carpetas', admin_url('archivos')];
     $content['map'] = ['Mapa del sitio', admin_url('map')];
@@ -57,6 +58,54 @@ function admin_nav(): array
     return $nav;
 }
 
+/**
+ * Menú del modo simple (1.58): pocas entradas con ícono, pensadas para quien solo quiere cambiar su sitio. Las colecciones
+ * del grupo Contenido van sueltas; las de un grupo propio (Aula…) y las páginas de paquete de ese grupo, como grupo.
+ * Cada entrada: [label, href, ícono] o un grupo como en admin_nav().
+ */
+function admin_nav_simple(): array
+{
+    $nav = ['sitio' => ['Ver y editar', admin_url('sitio'), 'eye']];
+    $types = cms_config('types');
+    foreach ($types as $k => $def) {
+        if (!empty($def['tree']) && empty($def['internal'])) { $nav['new:' . $k] = ['Nueva ' . mb_strtolower((string) ($def['label_singular'] ?? 'página')), admin_url('edit', ['type' => $k]), 'plus']; break; }
+    }
+    $groups = [];
+    foreach ($types as $k => $def) {
+        if (!empty($def['internal'])) continue;
+        $g = trim((string) ($def['group'] ?? ''));
+        $entry = [$def['label'] ?? $k, admin_url('content', ['type' => $k]), !empty($def['tree']) ? 'pages' : 'list'];
+        if ($g === '' || cms_slugify($g) === 'contenido') { $nav['content:' . $k] = $entry; continue; }
+        $gk = 'group:' . cms_slugify($g);
+        if (!isset($groups[$gk])) $groups[$gk] = ['group' => $g, 'items' => []];
+        $groups[$gk]['items']['content:' . $k] = $entry;
+    }
+    foreach (cms_packs() as $pn => $pk) {   // páginas de paquete que viven junto a sus colecciones (p. ej. Aula → Alumnos y avance)
+        $g = (string) ($pk['admin']['group'] ?? '');
+        if (empty($pk['admin']['file']) || !isset($groups['group:' . cms_slugify($g)])) continue;
+        $groups['group:' . cms_slugify($g)]['items'] = ['pack:' . $pn => [(string) ($pk['admin']['label'] ?? $pk['label']), admin_url('pack:' . $pn)]] + $groups['group:' . cms_slugify($g)]['items'];
+    }
+    $nav['media'] = ['Imágenes y archivos', admin_url('media'), 'image'];
+    $nav['menu'] = ['Menú del sitio', admin_url('menu'), 'menu'];
+    return $nav + $groups + ['manual' => ['Ayuda', admin_url('manual'), 'help']];
+}
+
+/** Íconos de trazo del menú simple (24×24, currentColor). */
+function admin_icon(string $name): string
+{
+    $p = [
+        'eye' => '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+        'plus' => '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>',
+        'pages' => '<path d="M4 5h16M4 12h16M4 19h10"/>',
+        'list' => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/>',
+        'image' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+        'menu' => '<path d="M4 6h16M4 12h16M4 18h16"/>',
+        'help' => '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>',
+        'sliders' => '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    ];
+    return '<svg class="ad-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
+}
+
 function admin_header(string $title, string $active = ''): void
 {
     $u = admin_user();
@@ -64,6 +113,7 @@ function admin_header(string $title, string $active = ''): void
     $site = $S['site_name'] ?? cms_config('name');
     $logo = cms_config('admin_logo') ?: ($S['logo'] ?? '');
     $assets = CMS_BASE . '/cms/admin/assets';
+    $simple = $u && admin_simple();
     ?><!DOCTYPE html>
 <html lang="es">
 <head>
@@ -80,13 +130,13 @@ function admin_header(string $title, string $active = ''): void
 <?php endif; ?>
 <link rel="stylesheet" href="<?= $assets ?>/admin.css?v=<?= CMS_VERSION ?>">
 </head>
-<body>
+<body<?= $u && $simple ? ' class="ad-simple"' : '' ?>>
 <div class="ad-shell">
 <?php if ($u): ?>
   <aside class="ad-side">
     <a class="ad-brand" href="<?= admin_url() ?>"><?php if ($logo): ?><img src="<?= cms_e(cms_img($logo)) ?>" alt="<?= cms_e($site) ?>"><?php else: ?><strong><?= cms_e($site) ?></strong><?php endif; ?><span>Admin</span></a>
     <nav class="ad-nav">
-<?php foreach (admin_nav() as $k => $entry): if (isset($entry['group'])): $inside = isset($entry['items'][$active]) || ($active === 'password' && isset($entry['items']['users'])); ?>
+<?php foreach ($simple ? admin_nav_simple() : admin_nav() as $k => $entry): if (isset($entry['group'])): $inside = isset($entry['items'][$active]) || ($active === 'password' && isset($entry['items']['users'])); ?>
       <details class="ad-nav-group" data-nav-group="<?= cms_e($k) ?>"<?= $inside ? ' open data-active' : '' ?><?= !empty($entry['collapsed']) ? ' data-collapsed' : '' ?>>
         <summary><?= cms_e($entry['group']) ?></summary>
 <?php foreach ($entry['items'] as $ik => [$label, $href]): ?>
@@ -94,14 +144,19 @@ function admin_header(string $title, string $active = ''): void
 <?php endforeach; ?>
       </details>
 <?php else: [$label, $href] = $entry; ?>
-      <a href="<?= cms_e($href) ?>"<?= $active === $k ? ' class="on"' : '' ?>><?= cms_e($label) ?></a>
+      <a href="<?= cms_e($href) ?>"<?= $active === $k ? ' class="on"' : '' ?>><?= isset($entry[2]) ? admin_icon($entry[2]) : '' ?><?= cms_e($label) ?></a>
 <?php endif; endforeach; ?>
     </nav>
     <div class="ad-side-foot">
+<?php if (!admin_is_editor($u)): ?>
+      <form method="post" action="<?= admin_url('modo') ?>" class="ad-mode-switch"><?= admin_csrf_field() ?><input type="hidden" name="mode" value="<?= $simple ? 'full' : 'simple' ?>"><input type="hidden" name="back" value="<?= cms_e($simple && ($_GET['p'] ?? '') !== 'sitio' ? (string) ($_SERVER['REQUEST_URI'] ?? '') : '') ?>">
+        <button type="submit" title="<?= $simple ? 'El panel completo: diseño, ajustes, código, respaldos, usuarios…' : 'Menú corto y el sitio en un recuadro para editar lo que ves' ?>"><?= admin_icon('sliders') ?><?= $simple ? 'Todas las opciones' : 'Volver al modo simple' ?></button>
+      </form>
+<?php endif; ?>
 <?php foreach (cms_active_langs() as $l): ?>
       <a href="<?= cms_url('home', $l) ?>" target="_blank" rel="noopener">Ver sitio <?= strtoupper($l) ?> ↗</a>
 <?php endforeach; ?>
-      <span class="ad-user"><?= cms_e($u['name'] ?? $u['user']) ?></span>
+      <a class="ad-user" href="<?= admin_url('users') ?>" title="Tu contraseña"><?= cms_e($u['name'] ?? $u['user']) ?></a>
       <a href="<?= admin_url('logout') ?>">Salir</a>
       <small class="ad-version">cms_simple <?= CMS_VERSION ?><?php [$u] = cms_update_check(false); if ($u && $u['newer']): ?> · <a href="<?= admin_url('actualizar') ?>">actualizar a <?= cms_e($u['version']) ?></a><?php endif; ?></small>
     </div>

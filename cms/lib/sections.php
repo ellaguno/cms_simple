@@ -163,6 +163,7 @@ function cms_sections_render(array $sections, array $ctx = []): string
         $b = cms_block_data($def, (array) ($sec['data'] ?? []));
         $st = (array) ($sec['style'] ?? []);
         $id = (string) ($sec['id'] ?? ('s' . $i));
+        if (defined('CMS_RESOLVE')) $GLOBALS['cms_sections_seen'][$id] = true;   // Ver y editar: qué página del constructor dibujó esta dirección
         $cls = ['sec', 'sec-' . $type];
         if (!empty($def['wrap_class'])) foreach (preg_split('/\s+/', (string) $def['wrap_class']) as $c) if ($c !== '') $cls[] = $c;
         if (!empty($def['wrap_class_by']['field'])) { $wv = (string) ($b[$def['wrap_class_by']['field']] ?? ''); if (!empty($def['wrap_class_by']['map'][$wv])) $cls[] = (string) $def['wrap_class_by']['map'][$wv]; }

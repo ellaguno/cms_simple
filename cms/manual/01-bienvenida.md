@@ -23,6 +23,9 @@ Al entrar, el panel abre en **modo simple**: tu sitio en un recuadro y un menú 
 
 - **Ver y editar**: navega tu sitio dentro del recuadro, con clics o con «Ir a una página…». Arriba se lee qué página estás viendo, si está visible o en borrador y cuándo se cambió. **Editar esta página** abre su editor. Al pasar el ratón sobre una parte (una sección, la cabecera, el pie o el menú) aparece **Cambiar esta parte**, que abre el editor justo en esa parte.
 - **En el editor**, el modo simple esconde lo avanzado: SEO, fechas de publicación y retiro, la URL, el orden, la cabecera y el pie de cada página, la pestaña Estilo de las secciones y convertir a HTML. Siguen en el formulario y se guardan igual. **Guardar y ver en el sitio** te regresa al recuadro en esa página, y **Deshacer el último guardado** vuelve a como estaba antes.
+- **Nueva página** pregunta tres cosas: cómo se llama, cómo se ve (en blanco, un modelo del tema o «como otra página», con miniaturas) y dónde va (dentro de qué página, si ya se ve y si entra al menú). Si la creas oculta con «Agregarla al menú», el enlace se pone solo cuando la publicas.
+- **Mis datos**: nombre, logotipo, correos, teléfono, WhatsApp y redes en una sola página. Al señalar el pie del tema en Ver y editar aparece «Cambiar mis datos».
+- **Menú del sitio**: cada enlace elige su página de una lista; «Otra dirección…» permite escribir una a mano.
 - **Todas las opciones** (abajo a la izquierda) abre el panel completo que se describe en el resto de este capítulo, y **Volver al modo simple** regresa. Cada usuario conserva el modo que eligió.
 
 En **Usuarios**, un usuario puede ser **administrador** (todo el panel) o **editor**. Un editor trabaja solo en el modo simple: cambia páginas, entradas, imágenes y el menú, pero no entra a Diseño, Ajustes ni Sistema. Sirve para entregar el sitio a un cliente.

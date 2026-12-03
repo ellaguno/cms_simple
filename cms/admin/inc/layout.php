@@ -68,7 +68,7 @@ function admin_nav_simple(): array
     $nav = ['sitio' => ['Ver y editar', admin_url('sitio'), 'eye']];
     $types = cms_config('types');
     foreach ($types as $k => $def) {
-        if (!empty($def['tree']) && empty($def['internal'])) { $nav['new:' . $k] = ['Nueva ' . mb_strtolower((string) ($def['label_singular'] ?? 'página')), admin_url('edit', ['type' => $k]), 'plus']; break; }
+        if (!empty($def['tree']) && empty($def['internal'])) { $nav['nueva'] = ['Nueva ' . mb_strtolower((string) ($def['label_singular'] ?? 'página')), admin_url('nueva'), 'plus']; break; }
     }
     $groups = [];
     foreach ($types as $k => $def) {
@@ -87,6 +87,7 @@ function admin_nav_simple(): array
     }
     $nav['media'] = ['Imágenes y archivos', admin_url('media'), 'image'];
     $nav['menu'] = ['Menú del sitio', admin_url('menu'), 'menu'];
+    $nav['datos'] = ['Mis datos', admin_url('datos'), 'id'];
     return $nav + $groups + ['manual' => ['Ayuda', admin_url('manual'), 'help']];
 }
 
@@ -101,6 +102,7 @@ function admin_icon(string $name): string
         'image' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
         'menu' => '<path d="M4 6h16M4 12h16M4 18h16"/>',
         'help' => '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>',
+        'id' => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.4 1.7-2 3-2s2.4.6 3 2M15 10h3M15 13h3"/>',
         'sliders' => '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
     ];
     return '<svg class="ad-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';

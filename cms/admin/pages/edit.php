@@ -75,7 +75,11 @@ if (admin_is_post()) {
     }
     if (!$errors) {
         if ($tree) { $all2 = cms_items($type, false); $all2[$slug] = $item; $item['path'] = cms_tree_path($type, $all2, $slug); }
+        // creada con «Agregarla al menú» estando oculta (Página nueva): el enlace se pone en cuanto se ve en el sitio
+        $menuLabel = ($item['menu_pending'] ?? '') !== '' && cms_item_is_live($item) ? (string) $item['menu_pending'] : '';
+        if ($menuLabel !== '') unset($item['menu_pending']);
         if (cms_item_save($type, $item)) {
+            if ($menuLabel !== '' && admin_menu_add($menuLabel, admin_menu_url($type, $slug))) admin_flash('Se agregó «' . $menuLabel . '» al menú del sitio.');
             if ($orig && $orig !== $slug) {
                 cms_item_delete($type, $orig);
                 if (is_dir(cms_versions_dir($type, $orig)) && !is_dir(cms_versions_dir($type, $slug))) @rename(cms_versions_dir($type, $orig), cms_versions_dir($type, $slug));

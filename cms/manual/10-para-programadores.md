@@ -44,6 +44,27 @@ Un efecto puede declarar `'fields' => […]` en `pack.php`: el panel los pinta b
 
 Opciones útiles: `wrap_class` y `wrap_class_by` para añadir clases al envoltorio, `styles` para limitar los controles de estilo, `effects` para declarar efectos de paquete que el bloque puede usar, y `cms_section_effect('paquete/efecto', $on)` desde la vista para activarlos o no.
 
+## Modelos de página y campos avanzados (1.58–1.59)
+
+«Nueva página» del modo simple ofrece, además de «En blanco» y «Como otra página», los modelos que declare el tema en `site/config.php`:
+
+```php
+'page_presets' => [
+    'servicio' => [
+        'label' => 'Servicio',
+        'desc'  => 'Portada, beneficios, precios y contacto',
+        'image' => '/site/assets/presets/servicio.jpg',   // opcional; sin imagen se listan sus partes
+        'sections' => [
+            ['type' => 'hero'],                                   // data vacío = el ejemplo del bloque
+            ['type' => 'tarjetas', 'data' => ['title' => 'Por qué elegirnos']],
+            ['type' => 'cta', 'style' => ['bg' => 'accent']],
+        ],
+    ],
+],
+```
+
+Cada sección recibe un id nuevo al crear la página. Un campo de un tipo o de un bloque con `'advanced' => true` no se ve en el modo simple (se guarda igual); `order`, `layout_header` y `layout_footer` lo son de serie.
+
 ## Un paquete
 
 Carpeta en `cms/packs/<nombre>` o `site/packs/<nombre>` con `pack.php` (manifiesto con efectos y recursos), `blocks.php`, `blocks/*.php`, `assets/` y `LICENSES.md`. Se activa con `'packs' => ['nombre']`. Sus bloques usan clases neutras `cms-*` y variables `--cms-*` que el tema define, y la cabecera estándar `cms_block_header()` toma las clases del tema de `sections.classes`. Las librerías abiertas se cargan bajo demanda con `CMS.load('gsap')`; el registro de librerías, con versión y licencia, está en `cms/lib/packs.php`.

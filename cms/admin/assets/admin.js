@@ -611,8 +611,34 @@
   }
 
   /* ---------------- menú ---------------- */
+  // cada fila elige la página de una lista (las de su idioma) o «Otra dirección…»; en el modo simple la dirección
+  // escrita solo se ve con «Otra dirección…»
+  function menuPicker(row, lang) {
+    var input = row.querySelector('input[name^="url["]'), dl = document.getElementById("routes-" + lang);
+    if (!input || !dl || row.querySelector("[data-menu-pick]")) return;
+    var simple = document.body.classList.contains("ad-simple");
+    var sel = document.createElement("select"); sel.setAttribute("data-menu-pick", ""); sel.setAttribute("aria-label", "Página del enlace");
+    var known = false;
+    Array.prototype.forEach.call(dl.options, function (o) {
+      var op = document.createElement("option"); op.value = o.value; op.textContent = o.textContent || o.value;
+      if (o.value === input.value) { op.selected = true; known = true; }
+      sel.appendChild(op);
+    });
+    var other = document.createElement("option"); other.value = "__other"; other.textContent = "Otra dirección…"; if (!known) other.selected = true; sel.appendChild(other);
+    input.parentNode.insertBefore(sel, input);
+    function sync() { input.hidden = simple && sel.value !== "__other"; }
+    sel.addEventListener("change", function () {
+      if (sel.value === "__other") { input.hidden = false; input.focus(); input.select(); return; }
+      input.value = sel.value;
+      var label = row.querySelector('input[name^="label["]');
+      if (label && !label.value.trim()) label.value = (sel.options[sel.selectedIndex].textContent || "").replace(/^[^:]+:\s*/, "");
+      sync();
+    });
+    sync();
+  }
   document.querySelectorAll("[data-menu-rows]").forEach(function (box) {
     var lang = box.getAttribute("data-lang");
+    box.querySelectorAll(".ad-menu-row").forEach(function (r) { menuPicker(r, lang); });
     box.addEventListener("click", function (e) {
       var row = e.target.closest(".ad-menu-row");
       if (!row) return;
@@ -623,6 +649,7 @@
     var add = box.parentNode.querySelector("[data-add-row]");
     if (add) add.addEventListener("click", function () {
       box.insertAdjacentHTML("beforeend", document.getElementById("menu-row-tpl").innerHTML.replace(/__L__/g, lang));
+      var r = box.lastElementChild; menuPicker(r, lang); var s = r.querySelector("[data-menu-pick]"); if (s) s.focus();
     });
   });
 

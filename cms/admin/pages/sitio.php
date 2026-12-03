@@ -112,6 +112,7 @@ if (isset($_GET['resolve'])) {
         if ($lit) $out[$lk] = ['edit' => admin_url('edit', ['type' => CMS_LAYOUTS, 'slug' => $lit['slug']]), 'title' => (string) ($lit['title'] ?? ''), 'sections' => admin_explore_sections((array) ($lit['sections'] ?? []))];
     }
     $out['menu'] = admin_url('menu');
+    $out['datos'] = admin_url('datos');
     $GLOBALS['cms_resolve_done'] = true;
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

@@ -125,6 +125,7 @@
     if (j.header && j.header.sections.length) add(j.header.sections, j.header.edit, "Cambiar la cabecera");
     else if (j.menu) { var hd = d.querySelector("body > header, header"); if (hd) list.push({ el: hd, label: "Cambiar el menú", title: "Menú del sitio", href: withBack(j.menu) }); }
     if (j.footer && j.footer.sections.length) add(j.footer.sections, j.footer.edit, "Cambiar el pie");
+    else if (j.datos) { var ft = d.querySelector("body > footer, footer"); if (ft) list.push({ el: ft, label: "Cambiar mis datos", title: "Contacto y redes", href: withBack(j.datos) }); }
     return list;
   }
 

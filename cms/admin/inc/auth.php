@@ -74,7 +74,7 @@ function admin_simple(): bool { return admin_mode() === 'simple'; }
 /** Páginas del panel a las que entra un editor (las de los paquetes se deciden por su grupo, en admin/index.php). */
 function admin_editor_pages(): array
 {
-    return ['sitio', 'dashboard', 'content', 'edit', 'preview', 'render', 'demo', 'upload', 'media', 'menu', 'map', 'manual', 'estadisticas', 'users', 'password', 'login', 'logout'];
+    return ['sitio', 'nueva', 'datos', 'dashboard', 'content', 'edit', 'preview', 'render', 'demo', 'upload', 'media', 'menu', 'map', 'manual', 'estadisticas', 'users', 'password', 'login', 'logout'];
 }
 
 function admin_require_login(): void
@@ -161,4 +161,29 @@ function admin_clean_html(string $html): string
     $html = admin_strip_colors($html);
     $html = trim($html);
     return in_array($html, ['<p><br></p>', '<p></p>'], true) ? '' : $html;
+}
+
+/**
+ * Añade un enlace al menú de un idioma (data/menu.json; si aún no existe, parte del menú del tema). No duplica una URL
+ * que ya esté. Devuelve false si ya estaba o no se pudo escribir.
+ */
+function admin_menu_add(string $label, string $url, ?string $lang = null): bool
+{
+    $lang = $lang ?? cms_default_lang();
+    $m = cms_json_read(CMS_DATA . '/menu.json', []);
+    if (!$m && is_file(CMS_SITE . '/defaults/menu.json')) $m = cms_json_read(CMS_SITE . '/defaults/menu.json');
+    $m[$lang] = (array) ($m[$lang] ?? []);
+    if (in_array($url, array_column($m[$lang], 'url'), true) || in_array(rtrim($url, '/') . '/', array_column($m[$lang], 'url'), true)) return false;
+    $m[$lang][] = ['label' => $label, 'url' => $url];
+    return cms_json_write(CMS_DATA . '/menu.json', $m);
+}
+
+/** Dirección de un elemento para el menú: relativa al sitio y al idioma (sin host ni la carpeta base). */
+function admin_menu_url(string $type, string $slug, ?string $lang = null): string
+{
+    $lang = $lang ?? cms_default_lang();
+    $rel = (string) preg_replace('#^https?://[^/]+#i', '', cms_url('item:' . $type, $lang, $slug));
+    if (CMS_BASE !== '' && strpos($rel, CMS_BASE) === 0) $rel = substr($rel, strlen(CMS_BASE));
+    if ($lang !== cms_default_lang() && strpos($rel, '/' . $lang . '/') === 0) $rel = substr($rel, strlen($lang) + 1);
+    return $rel === '' ? '/' : $rel;
 }

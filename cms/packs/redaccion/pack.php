@@ -21,7 +21,7 @@ foreach ($rdModels as $rdProv => $rdList) foreach ($rdList as $rdId => $rdName) 
 return [
     'models' => $rdModels,
     'label' => 'Redacción con IA',
-    'version' => '1.1.0',
+    'version' => '1.1.1',
     'desc' => 'Escribe artículos completos sobre los temas que indiques y resúmenes diarios de noticias (Google News por tema, con fuentes), con OpenRouter, OpenAI, Anthropic o DeepSeek. Los guarda como borrador o publicados en la colección que elijas, con imagen generada opcional. Página "Redacción" con historial y costos, y programación diaria o semanal con el cron del hosting. Sin clave, el proveedor de prueba escribe un texto de muestra.',
     'assets' => [],
     'effects' => [],

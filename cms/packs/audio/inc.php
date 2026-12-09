@@ -22,14 +22,25 @@ if (!function_exists('au_settings')) {
         if ($o !== null) return $o;
         $S = cms_settings();
         $g = fn(string $k, string $d = '') => trim((string) (($S[$k] ?? '') === '' ? $d : $S[$k]));
+        // voces: la de cada idioma (campo i18n; un valor viejo sin idiomas vale para el predeterminado) y la lista de otras voces
+        $raw = []; $lists = [];
+        foreach (['openai', 'elevenlabs', 'cartesia', 'azure', 'google'] as $p) {
+            $raw[$p] = $S['audio_' . $p . '_voice'] ?? '';
+            $lists[$p] = [];
+            foreach (cms_lines((string) ($S['audio_' . $p . '_voices'] ?? '')) as $line) {
+                [$id, $name] = array_map('trim', explode('|', $line, 2)) + [1 => ''];
+                if ($id !== '' && preg_match('/^[\w.:-]{1,120}$/u', $id)) $lists[$p][$id] = $name;
+            }
+        }
         return $o = [
+            'voice_raw' => $raw, 'voice_list' => $lists,
             'provider' => $g('audio_provider', 'prueba'),
-            'openai_key' => $g('audio_openai_key'), 'openai_voice' => $g('audio_openai_voice', 'nova'), 'openai_model' => $g('audio_openai_model', 'gpt-4o-mini-tts'), 'openai_instructions' => $g('audio_openai_instructions'),
-            'elevenlabs_key' => $g('audio_elevenlabs_key'), 'elevenlabs_voice' => $g('audio_elevenlabs_voice', 'pNInz6obpgDQGcFmaJgB'), 'elevenlabs_model' => $g('audio_elevenlabs_model', 'eleven_multilingual_v2'),
-            'cartesia_key' => $g('audio_cartesia_key'), 'cartesia_voice' => $g('audio_cartesia_voice'), 'cartesia_model' => $g('audio_cartesia_model', 'sonic-3.6'),
+            'openai_key' => $g('audio_openai_key'), 'openai_model' => $g('audio_openai_model', 'gpt-4o-mini-tts'), 'openai_instructions' => $g('audio_openai_instructions'),
+            'elevenlabs_key' => $g('audio_elevenlabs_key'), 'elevenlabs_model' => $g('audio_elevenlabs_model', 'eleven_multilingual_v2'),
+            'cartesia_key' => $g('audio_cartesia_key'), 'cartesia_model' => $g('audio_cartesia_model', 'sonic-3.6'),
             'cartesia_speed' => max(0.6, min(1.5, (float) str_replace(',', '.', $g('audio_cartesia_speed', '1')) ?: 1.0)),
-            'azure_key' => $g('audio_azure_key'), 'azure_region' => $g('audio_azure_region', 'eastus'), 'azure_voice' => $g('audio_azure_voice', 'es-MX-DaliaNeural'),
-            'google_key' => $g('audio_google_key'), 'google_voice' => $g('audio_google_voice', 'es-US-Neural2-A'),
+            'azure_key' => $g('audio_azure_key'), 'azure_region' => $g('audio_azure_region', 'eastus'),
+            'google_key' => $g('audio_google_key'),
             'types' => array_values(array_filter(array_map('trim', explode(',', $g('audio_types'))))),
             'player' => in_array($g('audio_player', 'top'), ['top', 'bottom', 'none'], true) ? $g('audio_player', 'top') : 'top',
             'auto' => !empty($S['audio_auto']),
@@ -39,6 +50,44 @@ if (!function_exists('au_settings')) {
             'exclude' => array_values(array_filter(array_map(fn($t) => preg_replace('/[^#.a-z0-9_-]/i', '', trim($t)) ?? '', explode(',', $g('audio_exclude', '.cms-fuentes'))), fn($t) => ltrim($t, '.#') !== '')),
             'style' => in_array($g('audio_style', 'compacto'), ['compacto', 'nativo'], true) ? $g('audio_style', 'compacto') : 'compacto',
         ];
+    }
+
+    /** Voz de un idioma con el proveedor configurado (la de ese idioma, la del predeterminado o la de serie). */
+    function au_voice(string $lang, ?string $provider = null): string
+    {
+        $o = au_settings();
+        $p = $provider ?? $o['provider'];
+        $v = trim((string) cms_localize($o['voice_raw'][$p] ?? '', $lang));
+        return $v !== '' ? $v : (['openai' => 'nova', 'elevenlabs' => 'pNInz6obpgDQGcFmaJgB', 'cartesia' => '', 'azure' => 'es-MX-DaliaNeural', 'google' => 'es-US-Neural2-A'][$p] ?? '');
+    }
+
+    /**
+     * Voces que se pueden elegir al generar en un idioma: ID => etiqueta. Primero la de ese idioma, luego las de los demás
+     * idiomas y las de la lista de Ajustes (en OpenAI, todas las suyas). Vacío con el proveedor de prueba.
+     */
+    function au_voices(string $lang): array
+    {
+        $o = au_settings();
+        $p = $o['provider'];
+        if ($p === 'prueba') return [];
+        $multi = count(cms_langs()) > 1;
+        $out = [];
+        $mine = au_voice($lang);
+        if ($mine !== '') $out[$mine] = au_voice_name($mine) . ($multi ? ' (la de ' . strtoupper($lang) . ')' : ' (predeterminada)');
+        foreach (cms_langs() as $l) { $v = au_voice($l); if ($v !== '' && !isset($out[$v])) $out[$v] = au_voice_name($v) . ' (la de ' . strtoupper($l) . ')'; }
+        foreach ($o['voice_list'][$p] ?? [] as $id => $name) $out += [$id => $name !== '' ? $name : $id];
+        if ($p === 'openai') foreach (['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer'] as $v) $out += [$v => ucfirst($v)];
+        return $out;
+    }
+
+    /** Nombre corto de una voz: el de la lista de Ajustes si lo tiene; si no, el ID (abreviado si es muy largo). */
+    function au_voice_name(string $id): string
+    {
+        $o = au_settings();
+        $name = (string) ($o['voice_list'][$o['provider']][$id] ?? '');
+        if ($name !== '') return $name;
+        if ($o['provider'] === 'openai') return ucfirst($id);
+        return mb_strlen($id) > 24 ? mb_substr($id, 0, 10) . '…' . mb_substr($id, -6) : $id;
     }
 
     function au_provider_label(string $p): string
@@ -213,26 +262,27 @@ if (!function_exists('au_settings')) {
     }
 
     /** Convierte un trozo de texto en bytes MP3 con el proveedor configurado. Lanza RuntimeException si falla. */
-    function au_synth(string $text, ?string $lang = null): string
+    function au_synth(string $text, ?string $lang = null, string $voice = ''): string
     {
         $o = au_settings();
         $lang = $lang ?? cms_default_lang();
+        if ($voice === '') $voice = au_voice($lang);
         switch ($o['provider']) {
             case 'prueba':
                 return (string) file_get_contents(__DIR__ . '/assets/silencio.mp3');
             case 'openai':
                 if ($o['openai_key'] === '') throw new RuntimeException('Falta la clave de OpenAI en Ajustes → Audio.');
-                $body = ['model' => $o['openai_model'], 'input' => $text, 'voice' => $o['openai_voice'], 'response_format' => 'mp3'];
+                $body = ['model' => $o['openai_model'], 'input' => $text, 'voice' => $voice, 'response_format' => 'mp3'];
                 if ($o['openai_instructions'] !== '' && strpos($o['openai_model'], 'gpt-4o') === 0) $body['instructions'] = $o['openai_instructions'];
                 return cms_http_post('https://api.openai.com/v1/audio/speech', $body, ['Authorization: Bearer ' . $o['openai_key']], 180);
             case 'elevenlabs':
                 if ($o['elevenlabs_key'] === '') throw new RuntimeException('Falta la clave de ElevenLabs en Ajustes → Audio.');
-                return cms_http_post('https://api.elevenlabs.io/v1/text-to-speech/' . rawurlencode($o['elevenlabs_voice']) . '?output_format=mp3_44100_128',
+                return cms_http_post('https://api.elevenlabs.io/v1/text-to-speech/' . rawurlencode($voice) . '?output_format=mp3_44100_128',
                     ['text' => $text, 'model_id' => $o['elevenlabs_model']], ['xi-api-key: ' . $o['elevenlabs_key'], 'Accept: audio/mpeg'], 180);
             case 'cartesia':
                 if ($o['cartesia_key'] === '') throw new RuntimeException('Falta la clave de Cartesia en Ajustes → Audio.');
-                if ($o['cartesia_voice'] === '') throw new RuntimeException('Falta el ID de la voz de Cartesia en Ajustes → Audio.');
-                $body = ['model_id' => $o['cartesia_model'], 'transcript' => $text, 'voice' => ['id' => $o['cartesia_voice']], 'language' => substr(preg_replace('/[^a-z]/', '', strtolower($lang)) ?: 'es', 0, 2),
+                if ($voice === '') throw new RuntimeException('Falta el ID de la voz de Cartesia en Ajustes → Audio.');
+                $body = ['model_id' => $o['cartesia_model'], 'transcript' => $text, 'voice' => ['id' => $voice], 'language' => substr(preg_replace('/[^a-z]/', '', strtolower($lang)) ?: 'es', 0, 2),
                          'output_format' => ['container' => 'mp3', 'sample_rate' => 44100, 'bit_rate' => 128000]];
                 if (abs($o['cartesia_speed'] - 1.0) > 0.001) $body['generation_config'] = ['speed' => round($o['cartesia_speed'], 2)];
                 $mp3 = cms_http_post('https://api.cartesia.ai/tts/bytes', $body, ['Authorization: Bearer ' . $o['cartesia_key'], 'Cartesia-Version: ' . AU_CARTESIA_VERSION], 180);
@@ -240,7 +290,6 @@ if (!function_exists('au_settings')) {
                 return $mp3;
             case 'azure':
                 if ($o['azure_key'] === '') throw new RuntimeException('Falta la clave de Azure en Ajustes → Audio.');
-                $voice = $o['azure_voice'];
                 $xmlLang = preg_match('/^([a-z]{2}-[A-Z]{2})/', $voice, $m) ? $m[1] : ($lang === 'en' ? 'en-US' : 'es-MX');
                 $ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="' . $xmlLang . '"><voice name="' . htmlspecialchars($voice, ENT_QUOTES) . '">' . htmlspecialchars($text, ENT_QUOTES | ENT_XML1, 'UTF-8') . '</voice></speak>';
                 $region = preg_replace('/[^a-z0-9]/', '', strtolower($o['azure_region'])) ?: 'eastus';
@@ -248,7 +297,6 @@ if (!function_exists('au_settings')) {
                     ['Ocp-Apim-Subscription-Key: ' . $o['azure_key'], 'Content-Type: application/ssml+xml', 'X-Microsoft-OutputFormat: audio-24khz-96kbitrate-mono-mp3', 'User-Agent: cms_simple'], 180);
             case 'google':
                 if ($o['google_key'] === '') throw new RuntimeException('Falta la clave de Google Cloud en Ajustes → Audio.');
-                $voice = $o['google_voice'];
                 $code = preg_match('/^([a-z]{2}-[A-Z]{2})/', $voice, $m) ? $m[1] : ($lang === 'en' ? 'en-US' : 'es-US');
                 $raw = cms_http_post('https://texttospeech.googleapis.com/v1/text:synthesize?key=' . rawurlencode($o['google_key']),
                     ['input' => ['text' => $text], 'voice' => ['languageCode' => $code, 'name' => $voice], 'audioConfig' => ['audioEncoding' => 'MP3']], [], 180);
@@ -267,6 +315,7 @@ if (!function_exists('au_settings')) {
     {
         $o = au_settings();
         $p = $o['provider'];
+        $voice = au_voice(cms_default_lang());   // la del idioma principal
         $t0 = microtime(true);
         try {
             switch ($p) {
@@ -277,14 +326,14 @@ if (!function_exists('au_settings')) {
                     $msg = 'clave válida (' . count((array) ($j['data'] ?? [])) . ' modelos disponibles).'; break;
                 case 'elevenlabs':
                     if ($o['elevenlabs_key'] === '') throw new RuntimeException('falta la clave.');
-                    $j = json_decode(cms_http_post('https://api.elevenlabs.io/v1/voices/' . rawurlencode($o['elevenlabs_voice']), null, ['xi-api-key: ' . $o['elevenlabs_key']], 20), true);
-                    $msg = 'clave válida; voz "' . (string) ($j['name'] ?? $o['elevenlabs_voice']) . '".'; break;
+                    $j = json_decode(cms_http_post('https://api.elevenlabs.io/v1/voices/' . rawurlencode($voice), null, ['xi-api-key: ' . $o['elevenlabs_key']], 20), true);
+                    $msg = 'clave válida; voz "' . (string) ($j['name'] ?? $voice) . '".'; break;
                 case 'cartesia':
                     if ($o['cartesia_key'] === '') throw new RuntimeException('falta la clave.');
                     $h = ['Authorization: Bearer ' . $o['cartesia_key'], 'Cartesia-Version: ' . AU_CARTESIA_VERSION];
-                    if ($o['cartesia_voice'] === '') { cms_http_post('https://api.cartesia.ai/voices?limit=1', null, $h, 20); $msg = 'clave válida, pero falta el ID de la voz.'; break; }
-                    $j = json_decode(cms_http_post('https://api.cartesia.ai/voices/' . rawurlencode($o['cartesia_voice']), null, $h, 20), true);
-                    $msg = 'clave válida; voz "' . (string) ($j['name'] ?? $o['cartesia_voice']) . '"' . (!empty($j['language']) ? ' (' . $j['language'] . ')' : '') . '.'; break;
+                    if ($voice === '') { cms_http_post('https://api.cartesia.ai/voices?limit=1', null, $h, 20); $msg = 'clave válida, pero falta el ID de la voz.'; break; }
+                    $j = json_decode(cms_http_post('https://api.cartesia.ai/voices/' . rawurlencode($voice), null, $h, 20), true);
+                    $msg = 'clave válida; voz "' . (string) ($j['name'] ?? $voice) . '"' . (!empty($j['language']) ? ' (' . $j['language'] . ')' : '') . '.'; break;
                 case 'azure':
                     if ($o['azure_key'] === '') throw new RuntimeException('falta la clave.');
                     $region = preg_replace('/[^a-z0-9]/', '', strtolower($o['azure_region'])) ?: 'eastus';
@@ -292,9 +341,9 @@ if (!function_exists('au_settings')) {
                     $msg = 'clave válida en la región ' . $region . '.'; break;
                 case 'google':
                     if ($o['google_key'] === '') throw new RuntimeException('falta la clave.');
-                    $j = json_decode(cms_http_post('https://texttospeech.googleapis.com/v1/voices?languageCode=' . (preg_match('/^([a-z]{2}-[A-Z]{2})/', $o['google_voice'], $m) ? $m[1] : 'es-US') . '&key=' . rawurlencode($o['google_key']), null, [], 20), true);
+                    $j = json_decode(cms_http_post('https://texttospeech.googleapis.com/v1/voices?languageCode=' . (preg_match('/^([a-z]{2}-[A-Z]{2})/', $voice, $m) ? $m[1] : 'es-US') . '&key=' . rawurlencode($o['google_key']), null, [], 20), true);
                     $names = array_column((array) ($j['voices'] ?? []), 'name');
-                    $msg = 'clave válida' . ($names && !in_array($o['google_voice'], $names, true) ? ', pero la voz "' . $o['google_voice'] . '" no está en la lista de ese idioma.' : '.'); break;
+                    $msg = 'clave válida' . ($names && !in_array($voice, $names, true) ? ', pero la voz "' . $voice . '" no está en la lista de ese idioma.' : '.'); break;
                 default: throw new RuntimeException('proveedor desconocido.');
             }
             return [true, au_provider_label($p) . ': ' . $msg, (int) round((microtime(true) - $t0) * 1000)];
@@ -311,9 +360,11 @@ if (!function_exists('au_settings')) {
 
     /**
      * Genera el audio de un elemento en un idioma y guarda la ruta en su campo `audio`.
+     * $voice: una de au_voices($lang); vacío = la que se usó la última vez en ese elemento e idioma, o la del idioma.
+     * La voz usada queda en `audio_voice` (por idioma) para que Regenerar y el automático la repitan.
      * Devuelve [ok, mensaje, ruta]. Lee el elemento sin localizar (con todos los idiomas) para no tocar los demás.
      */
-    function au_generate(string $type, string $slug, string $lang): array
+    function au_generate(string $type, string $slug, string $lang, string $voice = ''): array
     {
         $o = au_settings();
         if (!au_type_ok($type)) return [false, 'La colección "' . $type . '" no está entre las que llevan audio (Ajustes → Audio).', ''];
@@ -323,13 +374,17 @@ if (!function_exists('au_settings')) {
         $item = cms_item($type, $slug, false);
         if ($prevLang !== null) $GLOBALS['cms_render_lang'] = $prevLang;
         if (!$item) return [false, 'El elemento no existe.', ''];
+        $voices = au_voices($lang);
+        if ($voice !== '' && $voices && !isset($voices[$voice])) return [false, 'Esa voz no está entre las de Ajustes → Audio.', ''];
+        if ($voice === '') $voice = au_item_voice($item, $lang);
         $text = au_text($type, $item, $lang);
         if (mb_strlen($text) < 20) return [false, 'El elemento no tiene texto suficiente para leer' . (count(cms_langs()) > 1 ? ' en ' . strtoupper($lang) : '') . '.', ''];
         @set_time_limit(600);
+        @ignore_user_abort(true);   // si se cierra la pestaña a medias, se termina igual: nada queda a medio escribir
         $mp3 = '';
         $chunks = au_chunks($text, au_limit($o['provider']));
         try {
-            foreach ($chunks as $c) $mp3 .= au_synth($c, $lang);
+            foreach ($chunks as $c) $mp3 .= au_synth($c, $lang, $voice);
         } catch (\Throwable $e) {
             return [false, au_provider_label($o['provider']) . ': ' . $e->getMessage(), ''];
         }
@@ -337,18 +392,28 @@ if (!function_exists('au_settings')) {
         $rel = au_file($type, $slug, $lang);
         $abs = CMS_ROOT . '/' . $rel;
         if (!is_dir(dirname($abs)) && !@mkdir(dirname($abs), 0755, true)) return [false, 'No se pudo crear uploads/audio/. Revisa permisos.', ''];
-        if (@file_put_contents($abs, $mp3) === false) return [false, 'No se pudo escribir el MP3 en uploads/audio/.', ''];
+        // a un temporal y luego rename: el reproductor nunca ve un MP3 a medias
+        $tmp = $abs . '.tmp-' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, $mp3) === false || !@rename($tmp, $abs)) { @unlink($tmp); return [false, 'No se pudo escribir el MP3 en uploads/audio/.', '']; }
         @chmod($abs, 0644);
         $audio = is_array($item['audio'] ?? null) ? $item['audio'] : [];
         if (!is_array($item['audio'] ?? null) && trim((string) ($item['audio'] ?? '')) !== '') $audio[cms_default_lang()] = (string) $item['audio'];
         $audio[$lang] = $rel;
         $item['audio'] = $audio;
+        if ($o['provider'] !== 'prueba') $item['audio_voice'] = [$lang => $voice] + (is_array($item['audio_voice'] ?? null) ? $item['audio_voice'] : []);
         $GLOBALS['au_saving'] = true;
         $ok = cms_item_save($type, $item);
         $GLOBALS['au_saving'] = false;
         if (!$ok) return [false, 'Se generó el MP3 pero no se pudo guardar el elemento.', $rel];
         $kb = (int) round(strlen($mp3) / 1024);
-        return [true, 'Audio generado con ' . au_provider_label($o['provider']) . ' (' . count($chunks) . ' ' . (count($chunks) === 1 ? 'petición' : 'peticiones') . ', ' . $kb . ' KB, ' . mb_strlen($text) . ' caracteres).', $rel];
+        return [true, 'Audio generado con ' . au_provider_label($o['provider']) . ($o['provider'] !== 'prueba' && $voice !== '' ? ', voz ' . au_voice_name($voice) : '') . ' (' . count($chunks) . ' ' . (count($chunks) === 1 ? 'petición' : 'peticiones') . ', ' . $kb . ' KB, ' . mb_strlen($text) . ' caracteres).', $rel];
+    }
+
+    /** Voz con la que se generó (o se generaría) el audio de un elemento en un idioma: la última usada si sigue en la lista, si no la del idioma. */
+    function au_item_voice(array $item, string $lang): string
+    {
+        $last = (string) ($item['audio_voice'][$lang] ?? '');
+        return $last !== '' && isset(au_voices($lang)[$last]) ? $last : au_voice($lang);
     }
 
     /** Quita el audio de un idioma (borra el archivo si está en uploads/audio/). */
@@ -470,6 +535,14 @@ if (!function_exists('au_settings')) {
             $tag = count(cms_langs()) > 1 ? strtoupper($l) . ': ' : '';
             echo '<div class="au-row">';
             if ($path !== '') echo '<audio controls preload="none" src="' . cms_e(cms_img($path)) . '" style="width:100%;height:32px"></audio>';
+            // con más de una voz posible: selector que pertenece al formulario de generar (form="…"), no al del editor
+            $voices = au_voices($l);
+            if (count($voices) > 1) {
+                $cur = au_item_voice($item, $l);
+                echo '<select name="voice" form="au-generate-' . cms_e($l) . '" class="au-voice" aria-label="Voz' . cms_e(count(cms_langs()) > 1 ? ' ' . strtoupper($l) : '') . '" title="Voz con la que se genera">';
+                foreach ($voices as $id => $lab) echo '<option value="' . cms_e((string) $id) . '"' . ((string) $id === $cur ? ' selected' : '') . '>' . cms_e($lab) . '</option>';
+                echo '</select> ';
+            }
             echo '<button class="ad-btn ad-btn-sm' . ($path !== '' ? ' ad-btn-light' : '') . '" type="submit" form="au-generate-' . cms_e($l) . '" title="Convierte el texto guardado; guarda antes tus cambios">' . $tag . ($path !== '' ? 'Volver a generar' : 'Generar audio') . '</button> ';
             if ($path !== '') echo '<button class="ad-btn ad-btn-sm ad-btn-light" type="submit" form="au-remove-' . cms_e($l) . '">Quitar</button>';
             echo '</div>';
@@ -483,7 +556,7 @@ if (!function_exists('au_settings')) {
         $back = admin_url('edit', ['type' => $type, 'slug' => $item['slug']]);
         foreach (cms_active_langs() as $l) {
             $tag = count(cms_langs()) > 1 ? ' ' . strtoupper($l) : '';
-            foreach (['generate' => '', 'remove' => ' data-confirm="¿Quitar el audio' . $tag . '?"'] as $action => $extra) {
+            foreach (['generate' => ' data-busy="Generando el audio' . $tag . '…"' . ' data-busy-note="Tarda unos segundos por cada 4,000 caracteres. No cierres ni salgas de esta página hasta que termine."', 'remove' => ' data-confirm="¿Quitar el audio' . $tag . '?"'] as $action => $extra) {
                 if ($action === 'remove' && au_path($item, $l) === '') continue;
                 echo '<form method="post" id="au-' . $action . '-' . cms_e($l) . '" action="' . admin_url('pack:audio') . '" class="ad-inline"' . $extra . '>' . admin_csrf_field()
                     . '<input type="hidden" name="action" value="' . $action . '"><input type="hidden" name="type" value="' . cms_e($type) . '"><input type="hidden" name="slug" value="' . cms_e($item['slug']) . '"><input type="hidden" name="lang" value="' . cms_e($l) . '"><input type="hidden" name="back" value="' . cms_e($back) . '"></form>' . "\n";

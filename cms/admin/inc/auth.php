@@ -119,7 +119,14 @@ function admin_is_post(): bool { return ($_SERVER['REQUEST_METHOD'] ?? 'GET') ==
 /* avisos y redirección */
 function admin_flash(string $msg, string $type = 'ok'): void { $_SESSION['flash'][] = ['msg' => $msg, 'type' => $type]; }
 function admin_flashes(): array { $f = $_SESSION['flash'] ?? []; unset($_SESSION['flash']); return $f; }
-function admin_redirect(string $to): void { header('Location: ' . $to, true, 303); exit; }
+function admin_redirect(string $to): void
+{
+    // formularios con data-busy (1.60.1): el panel los envía con fetch para mostrar el progreso y avisar si se sale de la
+    // página; en vez de redirigir (fetch seguiría la redirección y se comería el aviso), responde adónde ir
+    if (($_SERVER['HTTP_X_CMS_BUSY'] ?? '') === '1') { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); echo json_encode(['redirect' => $to], JSON_UNESCAPED_SLASHES); exit; }
+    header('Location: ' . $to, true, 303);
+    exit;
+}
 function admin_post(string $k, string $default = ''): string
 {
     $v = $_POST[$k] ?? $default;

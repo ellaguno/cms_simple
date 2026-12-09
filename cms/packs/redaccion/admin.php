@@ -47,7 +47,7 @@ admin_header('Redacción con IA', 'pack:redaccion');
     <p><strong><?= cms_e(rd_provider_label($o['provider'])) ?></strong> · <?= cms_e(rd_model()) ?><?php if (!$keyOk): ?> <span class="ad-pill warn">falta la clave</span><?php endif; ?></p>
     <p class="ad-help">Guarda en <strong><?= cms_e($def['label'] ?? $o['type']) ?></strong> como <?= $o['status'] === 'published' ? 'publicado' : 'borrador' ?> · <?= cms_e($o['lang']) ?> · <?= $o['min_words'] ?>–<?= $o['max_words'] ?> palabras · imagen: <?= $o['image'] === 'none' ? 'no' : 'OpenAI ' . cms_e($o['image_model']) ?>. Se cambia en <a href="<?= admin_url('settings') ?>">Ajustes → Redacción con IA</a>.</p>
     <p class="ad-help">Este mes: <?= number_format($tokens) ?> tokens<?= $costKnown ? ' · ' . number_format($cost, 4) . ' USD (según lo que informa el proveedor; OpenRouter lo incluye, los demás no)' : '' ?>.</p>
-    <form method="post" class="ad-inline"><?= admin_csrf_field() ?><input type="hidden" name="action" value="test"><button class="ad-btn ad-btn-sm ad-btn-light" type="submit">Probar el proveedor</button></form>
+    <form method="post" class="ad-inline" data-busy="Preguntando al proveedor…"><?= admin_csrf_field() ?><input type="hidden" name="action" value="test"><button class="ad-btn ad-btn-sm ad-btn-light" type="submit">Probar el proveedor</button></form>
   </section>
   <section class="ad-box">
     <h2>Programación y cron</h2>
@@ -59,13 +59,13 @@ admin_header('Redacción con IA', 'pack:redaccion');
     <p class="ad-help">Para que lo programado ocurra solo, el hosting debe llamar cada 15 o 30 minutos a esta dirección (cPanel → Trabajos de cron):</p>
     <p><code style="user-select:all;word-break:break-all"><?= cms_e(cms_cron_url()) ?></code></p>
     <p class="ad-help">Línea para el cron: <code>*/30 * * * * curl -s "<?= cms_e(cms_cron_url()) ?>" &gt;/dev/null</code>. Última ejecución: <?= !empty($cron['last']) ? cms_e($cron['last']) . ' (' . cms_e((string) $cron['seconds']) . ' s)' : 'nunca' ?>.</p>
-    <form method="post" class="ad-inline"><?= admin_csrf_field() ?><input type="hidden" name="action" value="cron"><button class="ad-btn ad-btn-sm ad-btn-light" type="submit">Ejecutar lo pendiente ahora</button></form>
+    <form method="post" class="ad-inline" data-busy="Ejecutando lo pendiente…" data-busy-note="Puede tardar de 20 segundos a 2 minutos. No cierres ni salgas de esta página hasta que termine."><?= admin_csrf_field() ?><input type="hidden" name="action" value="cron"><button class="ad-btn ad-btn-sm ad-btn-light" type="submit">Ejecutar lo pendiente ahora</button></form>
   </section>
 </div>
 <div class="ad-grid2">
   <section class="ad-box">
     <h2>Escribir un artículo</h2>
-    <form method="post">
+    <form method="post" data-busy="Escribiendo el artículo…" data-busy-note="Puede tardar de 20 segundos a 2 minutos. No cierres ni salgas de esta página hasta que termine.">
       <?= admin_csrf_field() ?><input type="hidden" name="action" value="article">
 <?php if ($o['topics']): ?>
       <div class="ad-field"><label>Tema de la lista</label><select name="topic"><option value="">— elige —</option><?php foreach ($o['topics'] as $t): ?><option value="<?= cms_e($t) ?>"><?= cms_e($t) ?></option><?php endforeach; ?></select></div>
@@ -78,7 +78,7 @@ admin_header('Redacción con IA', 'pack:redaccion');
   <section class="ad-box">
     <h2>Resumen de noticias</h2>
     <p class="ad-help">Temas: <?= $o['news_topics'] ? cms_e(implode(', ', $o['news_topics'])) : 'portada general' ?> · últimas <?= $o['news_hours'] ?> horas · hasta <?= $o['news_max'] ?> noticias por tema. Cada noticia se usa una sola vez; las fuentes quedan enlazadas al final de cada sección.</p>
-    <form method="post"><?= admin_csrf_field() ?><input type="hidden" name="action" value="news"><button class="ad-btn" type="submit">Resumir las noticias de hoy</button></form>
+    <form method="post" data-busy="Resumiendo las noticias…" data-busy-note="Puede tardar de 20 segundos a 2 minutos. No cierres ni salgas de esta página hasta que termine."><?= admin_csrf_field() ?><input type="hidden" name="action" value="news"><button class="ad-btn" type="submit">Resumir las noticias de hoy</button></form>
   </section>
 </div>
 <section class="ad-box">

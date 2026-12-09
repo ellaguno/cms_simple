@@ -268,6 +268,7 @@ if (!function_exists('rd_settings')) {
         $topic = trim($topic);
         if ($topic === '') return [false, 'Indica un tema.', ''];
         @set_time_limit(600);
+        @ignore_user_abort(true);
         $t0 = microtime(true);
         $style = $o['style'] !== '' ? "\n\nINSTRUCCIONES DE ESTILO:\n" . $o['style'] : '';
         try {
@@ -327,6 +328,7 @@ if (!function_exists('rd_settings')) {
     {
         $o = rd_settings();
         @set_time_limit(600);
+        @ignore_user_abort(true);
         $t0 = microtime(true);
         $usedFile = rd_dir() . '/urls.json';
         $used = array_fill_keys((array) cms_json_read($usedFile, []), true);

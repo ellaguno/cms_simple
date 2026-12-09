@@ -10,11 +10,13 @@ Las claves se guardan en `data/settings.json`, que no se sirve por internet. Aun
 
 ## Audio: texto a voz
 
-En **Ajustes → Audio** eliges proveedor y voz: OpenAI, ElevenLabs, Cartesia, Azure o Google Cloud. Con Cartesia pegas la clave y el ID de la voz (de su biblioteca en play.cartesia.ai) y puedes ajustar la velocidad. Ahí decides también el estilo del reproductor y dónde va (al principio o al final del texto, o solo donde tú lo pongas), en qué colecciones se ofrece, si se lee el título y el máximo de caracteres a convertir.
+En **Ajustes → Audio** eliges proveedor y voz: OpenAI, ElevenLabs, Cartesia, Azure o Google Cloud. Con Cartesia pegas la clave y el ID de la voz (de su biblioteca en play.cartesia.ai) y puedes ajustar la velocidad.
+
+**Voces.** En un sitio con varios idiomas, cada proveedor tiene una voz por idioma (por ejemplo, es-MX-DaliaNeural para el español y en-US-JennyNeural para el inglés): el audio de cada idioma se genera con la suya, y si un idioma no tiene voz se usa la del principal. Además puedes anotar **otras voces** (una por línea: el ID y, si quieres, `|` y un nombre para reconocerla). Con más de una voz disponible, junto a *Generar audio* aparece un selector para elegir con cuál se genera ese artículo; la elegida se recuerda, así que *Volver a generar* y el automático la repiten. Con OpenAI se puede elegir cualquiera de sus voces sin anotarlas. Ahí decides también el estilo del reproductor y dónde va (al principio o al final del texto, o solo donde tú lo pongas), en qué colecciones se ofrece, si se lee el título y el máximo de caracteres a convertir.
 
 En cada artículo, la barra lateral del editor tiene **Generar audio**, uno por idioma. Convierte el texto tal como está guardado (guarda antes tus cambios), tarda unos segundos por cada 4,000 caracteres y deja el MP3 en `uploads/audio/`. Si editas el texto después, vuelve a generar: el audio no se actualiza solo. **Quitar** borra el archivo.
 
-La página **Audio** del menú tiene **Probar conexión**, que comprueba la clave (y la voz, si el proveedor lo permite) sin convertir nada ni gastar créditos, y **Probar la voz**, que convierte una frase corta. Debajo hay una tabla por colección con qué elementos tienen audio y cuáles no, con los mismos botones.
+La página **Audio** del menú tiene **Probar conexión**, que comprueba la clave (y la voz, si el proveedor lo permite) sin convertir nada ni gastar créditos, y **Probar la voz**, que convierte una frase corta con la voz que elijas. Debajo hay una tabla por colección con qué elementos tienen audio y cuáles no, con los mismos botones.
 
 Opciones útiles:
 

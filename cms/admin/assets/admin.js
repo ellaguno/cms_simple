@@ -734,7 +734,8 @@
   /* ---------------- aviso de cambios sin guardar: form[data-dirty-warn]; marca [data-dirty-note] y avisa al salir ---------------- */
   document.querySelectorAll("form[data-dirty-warn]").forEach(function (f) {
     var dirty = false, note = f.querySelector("[data-dirty-note]");
-    function mark() { if (dirty) return; dirty = true; if (note) note.hidden = false; }
+    // un control dentro del editor que pertenece a otro formulario (form="…", p. ej. la voz de «Generar audio») no cuenta como cambio
+    function mark(e) { if (e && e.target && e.target.form && e.target.form !== f) return; if (dirty) return; dirty = true; if (note) note.hidden = false; }
     f.addEventListener("input", mark); f.addEventListener("change", mark);
     f.addEventListener("submit", function () { dirty = false; });
     window.addEventListener("beforeunload", function (e) { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
@@ -782,4 +783,55 @@
   document.querySelectorAll("form[data-confirm]").forEach(function (f) {
     f.addEventListener("submit", function (e) { if (!window.confirm(f.getAttribute("data-confirm"))) e.preventDefault(); });
   });
+
+  /* ---------------- tareas largas (1.60.1): <form data-busy="Generando audio…" data-busy-note="Tarda…"> ----------------
+     Se envía con fetch para que la página siga viva: el botón pulsado muestra el texto de data-busy con un indicador,
+     los botones del formulario (también los de fuera con form="id") se desactivan, aparece un aviso fijo y, si se intenta
+     salir, el navegador pregunta. Al terminar se va adonde mande el servidor (admin_redirect responde JSON) y se ve el
+     mensaje del resultado. Se registra después de data-confirm: si el usuario cancela, no se envía. */
+  var busyNow = false;
+  window.addEventListener("beforeunload", function (e) { if (busyNow) { e.preventDefault(); e.returnValue = ""; } });
+  document.querySelectorAll("form[data-busy]").forEach(function (f) {
+    f.addEventListener("submit", function (e) {
+      if (e.defaultPrevented || !window.fetch || !window.FormData) return;
+      e.preventDefault();
+      if (busyNow) return;
+      busyNow = true;
+      var btn = e.submitter || f.querySelector("[type=submit]");
+      var body = new FormData(f);
+      if (btn && btn.name) body.append(btn.name, btn.value);
+      var buttons = Array.prototype.filter.call(f.elements, function (el) { return el.tagName === "BUTTON" || el.type === "submit"; });
+      buttons.forEach(function (b) { b.disabled = true; });
+      var label = btn ? btn.innerHTML : "";
+      if (btn) { btn.classList.add("ad-busy"); btn.innerHTML = '<span class="ad-spin" aria-hidden="true"></span>' + escapeHtml(f.getAttribute("data-busy")); }
+      var note = document.createElement("div");
+      note.className = "ad-busy-note"; note.setAttribute("role", "status"); note.setAttribute("aria-live", "polite");
+      var t0 = Date.now();
+      function noteText(extra) {
+        var s = Math.round((Date.now() - t0) / 1000);
+        note.innerHTML = '<span class="ad-spin" aria-hidden="true"></span><div><strong>' + escapeHtml(f.getAttribute("data-busy")) + "</strong> <span class=\"ad-busy-time\">" + s + " s</span><br><small>" +
+          escapeHtml(extra || f.getAttribute("data-busy-note") || "No cierres ni salgas de esta página hasta que termine.") + "</small></div>";
+      }
+      noteText(); document.body.appendChild(note);
+      var timer = setInterval(function () { var el = note.querySelector(".ad-busy-time"); if (el) el.textContent = Math.round((Date.now() - t0) / 1000) + " s"; }, 1000);
+      function fail(msg) {
+        clearInterval(timer); busyNow = false;
+        buttons.forEach(function (b) { b.disabled = false; });
+        if (btn) { btn.classList.remove("ad-busy"); btn.innerHTML = label; }
+        note.classList.add("is-error");
+        note.innerHTML = "<div><strong>No se pudo terminar.</strong><br><small>" + escapeHtml(msg) + ' </small> <button type="button" class="ad-btn ad-btn-sm ad-btn-light">Recargar la página</button></div>';
+        note.querySelector("button").addEventListener("click", function () { location.reload(); });
+      }
+      fetch(f.getAttribute("action") || location.href, { method: "POST", body: body, credentials: "same-origin", headers: { "X-CMS-Busy": "1", "Accept": "application/json" } })
+        .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, status: r.status, text: t }; }); })
+        .then(function (r) {
+          var j = null; try { j = JSON.parse(r.text); } catch (x) {}
+          if (!j || !j.redirect) return fail(r.ok ? "El servidor respondió algo inesperado. Recarga para ver si se completó." : "El servidor respondió " + r.status + ". Recarga para ver si se completó.");
+          clearInterval(timer); busyNow = false;
+          location.href = j.redirect;
+        })
+        .catch(function () { fail("Se perdió la conexión con el servidor. Recarga la página para ver si se completó."); });
+    });
+  });
+  function escapeHtml(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 })();

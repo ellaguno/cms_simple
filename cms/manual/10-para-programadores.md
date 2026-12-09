@@ -31,6 +31,8 @@ Se declara en `site/config.php`, en `types`. Un tipo tiene ruta, plantillas de l
 
 Tipos de campo: `text`, `textarea`, `html`, `code`, `date`, `number`, `url`, `email`, `select`, `checks`, `checkbox`, `image`, `images`, `lines`, `tags`, `rows`, `sections`. Opciones: `label`, `help`, `i18n`, `required`, `sidebar`, `half`, `rows`, `options`, `options_from`, `default`, `placeholder`, `fieldset`, `suggest` (en `text`: `[valor => etiqueta]` con valores recomendados en una lista desplegable; se puede escribir cualquier otro).
 
+En las páginas de un paquete, un formulario que tarda (llamadas a una API, conversiones) puede llevar `data-busy="Generando…"` y, opcional, `data-busy-note="…"`: el panel lo envía en segundo plano, muestra un indicador y un aviso con el tiempo transcurrido, impide el doble clic y pregunta antes de salir de la página. El servidor responde como siempre con `admin_redirect()`; para esas peticiones devuelve la dirección en JSON y el panel va ahí con el mensaje del resultado.
+
 - `rows` (1.55): filas repetibles con sus subcampos en `fields` (`add`, `max`, `row_title`, `empty`). En la vista, `cms_rows($item, 'campo')`.
 - `fieldset` => 'Nombre' (1.55): agrupa los campos seguidos en un bloque plegable del editor.
 - `'list_page' => ['paginas', 'slug']` en un tipo (1.55): su listado se dibuja con esa página del constructor.

@@ -10,14 +10,16 @@ Las claves se guardan en `data/settings.json`, que no se sirve por internet. Aun
 
 ## Audio: texto a voz
 
-En **Ajustes → Audio** eliges proveedor y voz: OpenAI, ElevenLabs, Azure o Google Cloud. Ahí decides también el estilo del reproductor y dónde va (al principio o al final del texto, o solo donde tú lo pongas), en qué colecciones se ofrece, si se lee el título y el máximo de caracteres a convertir.
+En **Ajustes → Audio** eliges proveedor y voz: OpenAI, ElevenLabs, Cartesia, Azure o Google Cloud. Con Cartesia pegas la clave y el ID de la voz (de su biblioteca en play.cartesia.ai) y puedes ajustar la velocidad. Ahí decides también el estilo del reproductor y dónde va (al principio o al final del texto, o solo donde tú lo pongas), en qué colecciones se ofrece, si se lee el título y el máximo de caracteres a convertir.
 
 En cada artículo, la barra lateral del editor tiene **Generar audio**, uno por idioma. Convierte el texto tal como está guardado (guarda antes tus cambios), tarda unos segundos por cada 4,000 caracteres y deja el MP3 en `uploads/audio/`. Si editas el texto después, vuelve a generar: el audio no se actualiza solo. **Quitar** borra el archivo.
 
-La página **Audio** del menú tiene un botón para probar la voz elegida y una tabla por colección con qué elementos tienen audio y cuáles no, con los mismos botones.
+La página **Audio** del menú tiene **Probar conexión**, que comprueba la clave (y la voz, si el proveedor lo permite) sin convertir nada ni gastar créditos, y **Probar la voz**, que convierte una frase corta. Debajo hay una tabla por colección con qué elementos tienen audio y cuáles no, con los mismos botones.
 
 Opciones útiles:
 
+- **Números**: las voces en español suelen tomar la coma como decimal, así que "4.7 millones" se oye mal y "1,000" sale como "uno coma cero cero cero". Indica cómo escribes los números (punto decimal, como en México, o coma decimal, como en España) y antes de convertir se escriben "4 punto 7" y "1000". Fechas, versiones y direcciones IP no se tocan, ni el texto en inglés.
+- **Partes que no se leen**: clases (`.clase`) o ID (`#id`) de lo que la voz se salta. De serie, las fuentes de los resúmenes de noticias (`.cms-fuentes`); añade, por ejemplo, la clase de tus referencias numeradas. Lo marcado con `aria-hidden="true"` nunca se lee.
 - **Automático al publicar**: genera el audio al guardar un elemento publicado que no lo tenga. Cómodo, pero el guardado tarda más.
 - El estilo **compacto** (el de serie) es una píldora pequeña con botón redondo, título, tiempo, una onda que se rellena al avanzar (clic o arrastre para saltar; flechas del teclado ±5 s), velocidad (1× a 2×) y descarga. Toma el color de acento del tema (`--cms-accent`) y se ve igual en Firefox, Chrome y Safari, en temas claros y oscuros. El estilo **del navegador** usa el reproductor nativo, que cambia de un navegador a otro. Un tema puede ajustar el compacto con `.cms-audio` y las variables `--au-accent` y `--au-on-accent`.
 - En una página del constructor, el bloque **Reproductor de audio** pone el reproductor donde quieras, con un texto al lado; sin archivo indicado usa el audio de esa página.
@@ -26,11 +28,11 @@ Opciones útiles:
 
 ## Redacción con IA
 
-En **Ajustes → Redacción con IA** eliges el proveedor (OpenRouter da acceso a casi cualquier modelo con una sola clave; también OpenAI, Anthropic y DeepSeek), la colección donde se guardan los textos y si entran como **borrador** (recomendado: los revisas y publicas tú) o publicados.
+En **Ajustes → Redacción con IA** eliges el proveedor (OpenRouter da acceso a casi cualquier modelo con una sola clave; también OpenAI, Anthropic y DeepSeek) y el modelo: la lista trae los recomendados de cada proveedor (con Anthropic, Claude Opus 5.5 de serie) y admite cualquier otro ID. Si el modelo guardado no es del proveedor elegido o ya fue retirado, se usa el recomendado, la colección donde se guardan los textos y si entran como **borrador** (recomendado: los revisas y publicas tú) o publicados.
 
 **Artículos.** Escribe una lista de temas, uno por línea, y la longitud y el número de secciones. En la página **Redacción IA**, elige un tema de la lista o escribe uno nuevo y pulsa *Escribir artículo*: en uno o dos minutos se abre el borrador con título, resumen, secciones con subtítulo y, si lo activaste, una imagen generada. Las instrucciones de estilo se aplican a todo lo que se escriba.
 
-**Resumen de noticias.** Escribe los temas del resumen (o deja la lista vacía para la portada general). Cada tema busca en Google News las noticias de las últimas horas, descarta las que ya se usaron, pide un resumen que se ciña a los titulares y deja las fuentes enlazadas al final de cada sección. *Resumir las noticias de hoy* lo hace en el momento.
+**Resumen de noticias.** Escribe los temas del resumen (o deja la lista vacía para la portada general). Cada tema busca en Google News las noticias de las últimas horas, descarta las que ya se usaron, pide un resumen que se ciña a los titulares y deja las fuentes enlazadas al final de cada sección. *Resumir las noticias de hoy* lo hace en el momento. En el título del resumen, `{fecha}` (o `{date}`) se cambia por la fecha del día.
 
 **Programación.** Un artículo al día o por semana (toma el siguiente tema de la lista cada vez) y un resumen de noticias diario, a partir de la hora que indiques. Para que ocurra solo, el hosting tiene que llamar cada 15 o 30 minutos a la dirección que muestra la página Redacción IA (en cPanel, *Trabajos de cron*). Sin ese cron, el botón *Ejecutar lo pendiente ahora* hace lo mismo a mano.
 

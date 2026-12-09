@@ -8,7 +8,8 @@
  *               (rows: filas repetibles con sus propios subcampos en 'fields'; ver admin_rows_control(); 1.55),
  *               'label' => 'Etiqueta', 'help' => 'Ayuda', 'i18n' => true|false, 'required' => bool,
  *               'options' => [...] (select), 'options_from' => 'tipo' (select con los elementos de esa colección), 'rows' => n, 'sidebar' => true (columna derecha), 'placeholder' => '',
- *               'show_if' => ['otro_campo' => 'valor'] (solo se muestra cuando ese control vale eso; 'valor' puede ser una lista)]
+ *               'show_if' => ['otro_campo' => 'valor'] (solo se muestra cuando ese control vale eso; 'valor' puede ser una lista),
+ *               'suggest' => [valor => etiqueta] (text: valores recomendados en una lista desplegable, admite cualquier otro; 1.60)]
  * Los tipos de contenido siempre tienen además: slug, status, seo_title, seo_desc, created, updated.
  */
 declare(strict_types=1);
@@ -111,7 +112,16 @@ function admin_control(string $inputName, array $def, $value, string $extra = ''
             return '<input type="' . $type . '" name="' . cms_e($inputName) . '" value="' . cms_e((string) $value) . '"' . $ph . $req . $attrs . ' ' . $extra . '>';
         default:
             $attrs = isset($def['maxlength']) ? ' maxlength="' . (int) $def['maxlength'] . '"' : '';
-            return '<input type="text" name="' . cms_e($inputName) . '" value="' . cms_e(is_array($value) ? implode(', ', $value) : (string) $value) . '"' . $ph . $req . $attrs . ' ' . $extra . '>';
+            // 'suggest' => [valor => etiqueta, …] (1.60): valores recomendados en una lista desplegable (<datalist>); se puede escribir cualquier otro
+            $dl = '';
+            if (!empty($def['suggest']) && is_array($def['suggest'])) {
+                $id = 'dl-' . substr(md5($inputName), 0, 10);
+                $attrs .= ' list="' . $id . '" autocomplete="off"';
+                $dl = '<datalist id="' . $id . '">';
+                foreach ($def['suggest'] as $k => $lab) $dl .= '<option value="' . cms_e(is_int($k) ? (string) $lab : (string) $k) . '"' . (is_int($k) ? '' : ' label="' . cms_e((string) $lab) . '"') . '></option>';
+                $dl .= '</datalist>';
+            }
+            return '<input type="text" name="' . cms_e($inputName) . '" value="' . cms_e(is_array($value) ? implode(', ', $value) : (string) $value) . '"' . $ph . $req . $attrs . ' ' . $extra . '>' . $dl;
     }
 }
 

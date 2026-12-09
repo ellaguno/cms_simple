@@ -18,6 +18,9 @@ if (admin_is_post()) {
         admin_flash($msg, $ok ? 'ok' : 'err');
     } elseif ($action === 'remove' && cms_type($type)) {
         admin_flash(au_remove($type, $slug, $lang) ? 'Audio quitado.' : 'No se pudo quitar el audio.', 'ok');
+    } elseif ($action === 'connection') {
+        [$ok, $msg, $ms] = au_test_connection();
+        admin_flash($msg . ' (' . $ms . ' ms)', $ok ? 'ok' : 'err');
     } elseif ($action === 'test') {
         @set_time_limit(120);
         try {
@@ -43,12 +46,14 @@ admin_header('Audio: texto a voz', 'pack:audio');
     <p><strong><?= cms_e(au_provider_label($o['provider'])) ?></strong>
       <?php if ($o['provider'] === 'openai'): ?> · voz <?= cms_e($o['openai_voice']) ?> · <?= cms_e($o['openai_model']) ?>
       <?php elseif ($o['provider'] === 'elevenlabs'): ?> · voz <?= cms_e($o['elevenlabs_voice']) ?> · <?= cms_e($o['elevenlabs_model']) ?>
+      <?php elseif ($o['provider'] === 'cartesia'): ?> · voz <?= cms_e($o['cartesia_voice'] ?: '(falta el ID)') ?> · <?= cms_e($o['cartesia_model']) ?><?= abs($o['cartesia_speed'] - 1.0) > 0.001 ? ' · velocidad ' . cms_e((string) $o['cartesia_speed']) : '' ?>
       <?php elseif ($o['provider'] === 'azure'): ?> · <?= cms_e($o['azure_voice']) ?> · <?= cms_e($o['azure_region']) ?>
       <?php elseif ($o['provider'] === 'google'): ?> · <?= cms_e($o['google_voice']) ?><?php endif; ?>
       <?php if (!$keyOk): ?> <span class="ad-pill warn">falta la clave</span><?php endif; ?></p>
     <p class="ad-help">Reproductor: <?= ['top' => 'al principio del texto', 'bottom' => 'al final del texto', 'none' => 'solo con el bloque o desde el tema'][$o['player']] ?> · Automático al publicar: <?= $o['auto'] ? 'sí' : 'no' ?> · Máximo <?= number_format($o['max_chars']) ?> caracteres · Colecciones: <?= $o['types'] ? cms_e(implode(', ', $o['types'])) : 'todas' ?>.
       Se cambia en <a href="<?= admin_url('settings') ?>#audio">Ajustes → Audio</a>.</p>
-    <form method="post" class="ad-inline"><?= admin_csrf_field() ?><input type="hidden" name="action" value="test"><button class="ad-btn ad-btn-sm" type="submit">Probar la voz</button></form>
+    <form method="post" class="ad-inline"><?= admin_csrf_field() ?><input type="hidden" name="action" value="connection"><button class="ad-btn ad-btn-sm ad-btn-light" type="submit" title="Comprueba la clave (y la voz, si el proveedor lo permite) sin convertir texto ni gastar créditos">Probar conexión</button></form>
+    <form method="post" class="ad-inline"><?= admin_csrf_field() ?><input type="hidden" name="action" value="test"><button class="ad-btn ad-btn-sm" type="submit" title="Convierte una frase corta (gasta unos pocos caracteres)">Probar la voz</button></form>
     <?php if (is_file(CMS_ROOT . '/' . $testFile)): ?><p><audio controls preload="none" src="<?= cms_e(cms_img($testFile)) ?>?v=<?= filemtime(CMS_ROOT . '/' . $testFile) ?>" style="width:100%;height:36px"></audio></p><?php endif; ?>
   </section>
   <section class="ad-box">
@@ -56,6 +61,7 @@ admin_header('Audio: texto a voz', 'pack:audio');
     <ul class="ad-list">
       <li>En cada elemento, la barra lateral tiene <strong>Generar audio</strong> por idioma. Convierte el texto guardado (título, cuerpo y textos de las secciones) y guarda el MP3 en <code>uploads/audio/</code>.</li>
       <li>El reproductor se pone solo en el cuerpo del artículo. En páginas del constructor usa el bloque <strong>Reproductor</strong>; en un tema propio, <code>au_player($ruta, $lang)</code>.</li>
+      <li>Antes de convertir se quitan las partes marcadas para no leerse (por defecto, las fuentes de los resúmenes de noticias) y los números se escriben para que la voz los diga bien ("4.7" → "4 punto 7"), según el formato de Ajustes.</li>
       <li>Cada proveedor cobra por carácter: el máximo de caracteres de Ajustes limita el gasto. El proveedor de prueba no llama a nadie: genera un MP3 en silencio para revisar el flujo.</li>
       <li>Si editas el texto, vuelve a generar: el audio no se actualiza solo (salvo con "automático al publicar", que solo genera cuando falta).</li>
     </ul>

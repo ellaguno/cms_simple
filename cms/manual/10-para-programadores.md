@@ -29,7 +29,7 @@ Se declara en `site/config.php`, en `types`. Un tipo tiene ruta, plantillas de l
 - Un campo `type => 'sections'` convierte el tipo en páginas del constructor.
 - `home_item => ['paginas', 'inicio']` en la raíz de la configuración hace que la portada sea ese elemento.
 
-Tipos de campo: `text`, `textarea`, `html`, `code`, `date`, `number`, `url`, `email`, `select`, `checks`, `checkbox`, `image`, `images`, `lines`, `tags`, `rows`, `sections`. Opciones: `label`, `help`, `i18n`, `required`, `sidebar`, `half`, `rows`, `options`, `options_from`, `default`, `placeholder`, `fieldset`.
+Tipos de campo: `text`, `textarea`, `html`, `code`, `date`, `number`, `url`, `email`, `select`, `checks`, `checkbox`, `image`, `images`, `lines`, `tags`, `rows`, `sections`. Opciones: `label`, `help`, `i18n`, `required`, `sidebar`, `half`, `rows`, `options`, `options_from`, `default`, `placeholder`, `fieldset`, `suggest` (en `text`: `[valor => etiqueta]` con valores recomendados en una lista desplegable; se puede escribir cualquier otro).
 
 - `rows` (1.55): filas repetibles con sus subcampos en `fields` (`add`, `max`, `row_title`, `empty`). En la vista, `cms_rows($item, 'campo')`.
 - `fieldset` => 'Nombre' (1.55): agrupa los campos seguidos en un bloque plegable del editor.

@@ -8,9 +8,20 @@
 $types = [];
 foreach ((array) cms_config('types', []) as $k => $d) $types[$k] = (string) ($d['label'] ?? $k);
 if (!$types) $types = ['' => 'No hay colecciones en este sitio'];
+// modelos recomendados por proveedor (el primero es el predeterminado); rd_models() los lee de aquí
+$rdModels = [
+    'anthropic' => ['claude-opus-5-5' => 'Claude Opus 5.5 (el más capaz)', 'claude-sonnet-5-5' => 'Claude Sonnet 5.5 (calidad, velocidad y costo)', 'claude-haiku-5-5' => 'Claude Haiku 5.5 (rápido y económico)', 'claude-opus-5' => 'Claude Opus 5', 'claude-sonnet-5' => 'Claude Sonnet 5', 'claude-haiku-4-5' => 'Claude Haiku 4.5'],
+    'openrouter' => ['anthropic/claude-sonnet-5' => 'Claude Sonnet 5', 'openai/gpt-4o' => 'GPT-4o', 'openai/gpt-4o-mini' => 'GPT-4o mini', 'deepseek/deepseek-chat' => 'DeepSeek Chat'],
+    'openai' => ['gpt-4o-mini' => 'GPT-4o mini (económico)', 'gpt-4o' => 'GPT-4o'],
+    'deepseek' => ['deepseek-chat' => 'DeepSeek Chat', 'deepseek-reasoner' => 'DeepSeek Reasoner (razona antes de responder; más lento)'],
+];
+// (este archivo se incluye dentro de las funciones que leen los manifiestos: nombres de variables propios, para no pisar los suyos)
+$rdSuggest = [];
+foreach ($rdModels as $rdProv => $rdList) foreach ($rdList as $rdId => $rdName) $rdSuggest[$rdId] = ['anthropic' => 'Anthropic', 'openrouter' => 'OpenRouter', 'openai' => 'OpenAI', 'deepseek' => 'DeepSeek'][$rdProv] . ' · ' . $rdName;
 return [
+    'models' => $rdModels,
     'label' => 'Redacción con IA',
-    'version' => '1.0.0',
+    'version' => '1.1.0',
     'desc' => 'Escribe artículos completos sobre los temas que indiques y resúmenes diarios de noticias (Google News por tema, con fuentes), con OpenRouter, OpenAI, Anthropic o DeepSeek. Los guarda como borrador o publicados en la colección que elijas, con imagen generada opcional. Página "Redacción" con historial y costos, y programación diaria o semanal con el cron del hosting. Sin clave, el proveedor de prueba escribe un texto de muestra.',
     'assets' => [],
     'effects' => [],
@@ -18,7 +29,8 @@ return [
     'settings' => ['Redacción con IA' => [
         'rd_provider' => ['type' => 'select', 'label' => 'Proveedor', 'default' => 'prueba',
                           'options' => ['prueba' => 'Prueba (sin clave: texto de muestra)', 'openrouter' => 'OpenRouter (cualquier modelo)', 'openai' => 'OpenAI', 'anthropic' => 'Anthropic (Claude)', 'deepseek' => 'DeepSeek']],
-        'rd_model' => ['type' => 'text', 'label' => 'Modelo (vacío = el recomendado del proveedor)', 'placeholder' => 'anthropic/claude-sonnet-5 · gpt-4o-mini · claude-sonnet-5 · deepseek-chat', 'half' => true],
+        'rd_model' => ['type' => 'text', 'label' => 'Modelo (vacío = el recomendado del proveedor)', 'suggest' => $rdSuggest, 'placeholder' => 'Elige de la lista o escribe el ID', 'half' => true,
+                       'help' => 'La lista trae los recomendados de cada proveedor; puedes escribir cualquier otro ID que ofrezca. Si el modelo no es del proveedor elegido o ya fue retirado, se usa el recomendado.'],
         'rd_openrouter_key' => ['show_if' => ['rd_provider' => 'openrouter'], 'type' => 'text', 'label' => 'OpenRouter: clave (vacío = la del importador de diseño, si la hay)', 'half' => true],
         'rd_openai_key'     => ['type' => 'text', 'label' => 'OpenAI: clave (también para las imágenes)', 'half' => true],
         'rd_anthropic_key'  => ['type' => 'text', 'label' => 'Anthropic: clave', 'half' => true],

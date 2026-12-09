@@ -49,12 +49,43 @@ if (!function_exists('rd_settings')) {
         return ['prueba' => 'Prueba (texto de muestra)', 'openrouter' => 'OpenRouter', 'openai' => 'OpenAI', 'anthropic' => 'Anthropic', 'deepseek' => 'DeepSeek'][$p] ?? $p;
     }
 
-    /** Modelo efectivo (el configurado o el recomendado del proveedor). */
+    /** Modelos recomendados por proveedor (el primero es el predeterminado), del manifiesto del paquete. */
+    function rd_models(): array
+    {
+        return (array) (cms_packs()['redaccion']['models'] ?? []);
+    }
+
+    /** ¿El modelo ya no existe en Anthropic? (Claude 3.x y los Claude 4 de mayo de 2025, retirados el 15 de junio de 2026.) */
+    function rd_model_retired(string $model): bool
+    {
+        $m = preg_replace('~^anthropic/~', '', $model) ?? $model;
+        return strpos($m, 'claude-3') === 0 || in_array($m, ['claude-sonnet-4-20250514', 'claude-opus-4-20250514'], true);
+    }
+
+    /** ¿El ID tiene la forma de los modelos de ese proveedor? (para no mandar "gpt-4o" a Anthropic si se cambió de proveedor). */
+    function rd_model_fits(string $provider, string $model): bool
+    {
+        switch ($provider) {
+            case 'anthropic': return strpos($model, 'claude-') === 0;
+            case 'openrouter': return strpos($model, '/') !== false;
+            case 'openai': return (bool) preg_match('/^(gpt-|o\d|chatgpt-)/', $model);
+            case 'deepseek': return strpos($model, 'deepseek') === 0;
+        }
+        return true;
+    }
+
+    /**
+     * Modelo efectivo: el configurado si es de ese proveedor y sigue vigente; si no, el recomendado. Un modelo retirado
+     * guardado en Ajustes haría fallar todas las generaciones, así que se sustituye solo.
+     */
     function rd_model(): string
     {
         $o = rd_settings();
-        if ($o['model'] !== '') return $o['model'];
-        return ['openrouter' => 'anthropic/claude-sonnet-5', 'openai' => 'gpt-4o-mini', 'anthropic' => 'claude-sonnet-5', 'deepseek' => 'deepseek-chat'][$o['provider']] ?? 'prueba';
+        $p = $o['provider'];
+        $def = (string) (array_key_first(rd_models()[$p] ?? []) ?? 'prueba');
+        if ($p === 'prueba') return 'prueba';
+        if ($o['model'] === '' || !rd_model_fits($p, $o['model']) || rd_model_retired($o['model'])) return $def;
+        return $o['model'];
     }
 
     function rd_dir(): string
@@ -77,19 +108,27 @@ if (!function_exists('rd_settings')) {
         $key = (string) ($o['keys'][$p] ?? '');
         if ($key === '') throw new RuntimeException('Falta la clave de ' . rd_provider_label($p) . ' en Ajustes → Redacción con IA.');
         if ($p === 'anthropic') {
-            $raw = cms_http_post('https://api.anthropic.com/v1/messages',
-                ['model' => $model, 'max_tokens' => $maxTokens, 'temperature' => $temperature, 'system' => $system, 'messages' => [['role' => 'user', 'content' => $user]]],
-                ['x-api-key: ' . $key, 'anthropic-version: 2023-06-01'], 300);
+            // Los Claude actuales razonan antes de responder y eso gasta max_tokens: con topes chicos la respuesta llega
+            // vacía (max_tokens es solo un tope; se cobra lo usado). Tampoco aceptan "temperature" (error 400).
+            $body = ['model' => $model, 'max_tokens' => max(16000, $maxTokens), 'system' => $system, 'messages' => [['role' => 'user', 'content' => $user]]];
+            $headers = ['x-api-key: ' . $key, 'anthropic-version: 2023-06-01'];
+            // si el filtro de seguridad rechaza la petición, Anthropic la reintenta con otro modelo en vez de negarse
+            if (in_array($model, ['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5'], true)) { $body['fallbacks'] = 'default'; $headers[] = 'anthropic-beta: server-side-fallback-2026-07-01'; }
+            $raw = cms_http_post('https://api.anthropic.com/v1/messages', $body, $headers, 300);
             $j = json_decode($raw, true);
             if (!is_array($j)) throw new RuntimeException('Respuesta ilegible de Anthropic.');
             if (isset($j['error'])) throw new RuntimeException('Anthropic: ' . (string) ($j['error']['message'] ?? json_encode($j['error'])));
+            if (($j['stop_reason'] ?? '') === 'refusal') throw new RuntimeException('Anthropic se negó a escribir este contenido (filtro de seguridad). Prueba a redactar el tema de otra forma.');
             $text = '';
-            foreach ((array) ($j['content'] ?? []) as $c) if (($c['type'] ?? '') === 'text') $text .= (string) ($c['text'] ?? '');
+            foreach ((array) ($j['content'] ?? []) as $c) if (($c['type'] ?? '') === 'text') $text .= (string) ($c['text'] ?? '');   // los bloques "thinking" se saltan
+            if (trim($text) === '') throw new RuntimeException('Anthropic no devolvió texto (stop_reason: ' . (string) ($j['stop_reason'] ?? 'desconocido') . ').');
             return ['text' => trim($text), 'in' => (int) ($j['usage']['input_tokens'] ?? 0), 'out' => (int) ($j['usage']['output_tokens'] ?? 0), 'cost' => null, 'model' => (string) ($j['model'] ?? $model)];
         }
         $url = ['openrouter' => 'https://openrouter.ai/api/v1/chat/completions', 'openai' => 'https://api.openai.com/v1/chat/completions', 'deepseek' => 'https://api.deepseek.com/chat/completions'][$p] ?? '';
         if ($url === '') throw new RuntimeException('Proveedor desconocido: ' . $p);
         $body = ['model' => $model, 'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $user]], 'max_tokens' => $maxTokens, 'temperature' => $temperature];
+        // OpenAI: los razonadores (o1, o3, o4…, gpt-5) piden max_completion_tokens y no aceptan temperature
+        if ($p === 'openai' && preg_match('/^(o\d|gpt-5)/', $model)) { unset($body['max_tokens'], $body['temperature']); $body['max_completion_tokens'] = max(16000, $maxTokens); }
         $headers = ['Authorization: Bearer ' . $key];
         if ($p === 'openrouter') { $body['usage'] = ['include' => true]; $headers[] = 'HTTP-Referer: ' . cms_origin(); $headers[] = 'X-Title: cms_simple redaccion'; }
         $raw = cms_http_post($url, $body, $headers, 300);
@@ -98,6 +137,8 @@ if (!function_exists('rd_settings')) {
         if (isset($j['error'])) throw new RuntimeException(rd_provider_label($p) . ': ' . (is_string($j['error']) ? $j['error'] : (string) ($j['error']['message'] ?? json_encode($j['error']))));
         $msg = $j['choices'][0]['message']['content'] ?? '';
         if (is_array($msg)) $msg = implode('', array_map(fn($c) => (string) ($c['text'] ?? ''), $msg));
+        // los modelos razonadores pueden gastar todo max_tokens en pensar y no llegar a responder
+        if (trim((string) $msg) === '') throw new RuntimeException(rd_provider_label($p) . ' no devolvió texto (finish_reason: ' . (string) ($j['choices'][0]['finish_reason'] ?? 'desconocido') . '). Los modelos que razonan pueden agotar el límite antes de responder: prueba con otro modelo.');
         $u = (array) ($j['usage'] ?? []);
         return ['text' => trim((string) $msg), 'in' => (int) ($u['prompt_tokens'] ?? 0), 'out' => (int) ($u['completion_tokens'] ?? 0), 'cost' => isset($u['cost']) ? (float) $u['cost'] : null, 'model' => (string) ($j['model'] ?? $model)];
     }
@@ -317,7 +358,7 @@ if (!function_exists('rd_settings')) {
         }
         if (!$sections) return [false, 'No hubo noticias nuevas para resumir (todas las de las últimas ' . $o['news_hours'] . ' horas ya se usaron o los feeds no respondieron).', ''];
         $fecha = cms_date(date('Y-m-d'), cms_default_lang());
-        $title = str_replace('{fecha}', $fecha, $o['news_title'] ?: 'Resumen de noticias: {fecha}');
+        $title = str_replace(['{fecha}', '{date}'], $fecha, $o['news_title'] ?: 'Resumen de noticias: {fecha}');
         $body = implode("\n", $sections);
         [$slug, $err] = rd_save_item(['title' => $title, 'body' => $body, 'excerpt' => rd_excerpt($body), 'category' => $o['news_category'], 'kind' => 'noticias']);
         $tok = ['in' => $tokIn, 'out' => $tokOut, 'cost' => $costNull ? null : $cost];

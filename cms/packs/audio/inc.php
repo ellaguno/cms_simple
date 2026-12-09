@@ -6,11 +6,14 @@
  * limpia de HTML, se parte en trozos por oraciones según el límite del proveedor, cada trozo se convierte por HTTP y
  * los MP3 se concatenan en uploads/audio/<tipo>/<slug>-<idioma>.mp3. La ruta queda en el campo `audio` del elemento
  * (por idioma). El reproductor se inserta al dibujar (gancho 'content') al principio o al final del cuerpo, o lo pone
- * el tema con au_player() / el bloque "Reproductor". Proveedores por HTTP puro: OpenAI, ElevenLabs, Azure, Google;
+ * el tema con au_player() / el bloque "Reproductor". Proveedores por HTTP puro: OpenAI, ElevenLabs, Cartesia, Azure, Google;
  * y "prueba", que devuelve un MP3 en silencio sin clave para probar el flujo.
  */
 declare(strict_types=1);
 if (!function_exists('au_settings')) {
+
+    /** Versión de la API de Cartesia (cabecera Cartesia-Version obligatoria). */
+    define('AU_CARTESIA_VERSION', '2026-08-14');
 
     /** Ajustes del paquete con sus valores por defecto. */
     function au_settings(): array
@@ -23,6 +26,8 @@ if (!function_exists('au_settings')) {
             'provider' => $g('audio_provider', 'prueba'),
             'openai_key' => $g('audio_openai_key'), 'openai_voice' => $g('audio_openai_voice', 'nova'), 'openai_model' => $g('audio_openai_model', 'gpt-4o-mini-tts'), 'openai_instructions' => $g('audio_openai_instructions'),
             'elevenlabs_key' => $g('audio_elevenlabs_key'), 'elevenlabs_voice' => $g('audio_elevenlabs_voice', 'pNInz6obpgDQGcFmaJgB'), 'elevenlabs_model' => $g('audio_elevenlabs_model', 'eleven_multilingual_v2'),
+            'cartesia_key' => $g('audio_cartesia_key'), 'cartesia_voice' => $g('audio_cartesia_voice'), 'cartesia_model' => $g('audio_cartesia_model', 'sonic-3.6'),
+            'cartesia_speed' => max(0.6, min(1.5, (float) str_replace(',', '.', $g('audio_cartesia_speed', '1')) ?: 1.0)),
             'azure_key' => $g('audio_azure_key'), 'azure_region' => $g('audio_azure_region', 'eastus'), 'azure_voice' => $g('audio_azure_voice', 'es-MX-DaliaNeural'),
             'google_key' => $g('audio_google_key'), 'google_voice' => $g('audio_google_voice', 'es-US-Neural2-A'),
             'types' => array_values(array_filter(array_map('trim', explode(',', $g('audio_types'))))),
@@ -30,13 +35,15 @@ if (!function_exists('au_settings')) {
             'auto' => !empty($S['audio_auto']),
             'title' => !isset($S['audio_title']) || !empty($S['audio_title']),
             'max_chars' => max(500, min(100000, (int) $g('audio_max_chars', '15000'))),
+            'numbers' => in_array($g('audio_numbers', 'point'), ['point', 'comma', 'off'], true) ? $g('audio_numbers', 'point') : 'point',
+            'exclude' => array_values(array_filter(array_map(fn($t) => preg_replace('/[^#.a-z0-9_-]/i', '', trim($t)) ?? '', explode(',', $g('audio_exclude', '.cms-fuentes'))), fn($t) => ltrim($t, '.#') !== '')),
             'style' => in_array($g('audio_style', 'compacto'), ['compacto', 'nativo'], true) ? $g('audio_style', 'compacto') : 'compacto',
         ];
     }
 
     function au_provider_label(string $p): string
     {
-        return ['prueba' => 'Prueba (silencio)', 'openai' => 'OpenAI', 'elevenlabs' => 'ElevenLabs', 'azure' => 'Azure', 'google' => 'Google Cloud'][$p] ?? $p;
+        return ['prueba' => 'Prueba (silencio)', 'openai' => 'OpenAI', 'elevenlabs' => 'ElevenLabs', 'cartesia' => 'Cartesia', 'azure' => 'Azure', 'google' => 'Google Cloud'][$p] ?? $p;
     }
 
     /** ¿El paquete atiende este tipo de contenido? */
@@ -65,9 +72,56 @@ if (!function_exists('au_settings')) {
         return is_array($it) ? $it : null;
     }
 
+    /**
+     * Quita del HTML lo que no se debe leer: lo marcado con aria-hidden="true" y los elementos que casan con los selectores
+     * de Ajustes (.clase o #id), como las fuentes de los resúmenes de noticias (.cms-fuentes). Con DOM si lo hay.
+     */
+    function au_exclude(string $html): string
+    {
+        if (strpos($html, '<') === false) return $html;
+        $tokens = au_settings()['exclude'];
+        if (class_exists('DOMDocument')) {
+            $dom = new DOMDocument();
+            $prev = libxml_use_internal_errors(true);
+            $ok = $dom->loadHTML('<?xml encoding="UTF-8"><html><body>' . $html . '</body></html>', LIBXML_NOWARNING | LIBXML_NOERROR | LIBXML_NONET);
+            libxml_clear_errors(); libxml_use_internal_errors($prev);
+            if ($ok) {
+                $xp = new DOMXPath($dom);
+                $q = ['//*[@aria-hidden="true"]'];
+                foreach ($tokens as $t) $q[] = $t[0] === '#' ? '//*[@id="' . substr($t, 1) . '"]' : '//*[contains(concat(" ", normalize-space(@class), " "), " ' . ltrim($t, '.') . ' ")]';
+                foreach ($q as $query) foreach (iterator_to_array($xp->query($query) ?: []) as $n) if ($n->parentNode) $n->parentNode->removeChild($n);
+                $body = $dom->getElementsByTagName('body')->item(0);
+                if ($body) { $out = ''; foreach ($body->childNodes as $c) $out .= $dom->saveHTML($c); return $out; }
+            }
+        }
+        // sin DOM: elementos sin anidar del mismo tipo
+        $attrs = ['aria-hidden\s*=\s*["\']true["\']'];
+        foreach ($tokens as $t) $attrs[] = $t[0] === '#' ? 'id\s*=\s*["\']' . preg_quote(substr($t, 1), '~') . '["\']' : 'class\s*=\s*["\'][^"\']*\b' . preg_quote(ltrim($t, '.'), '~') . '\b[^"\']*["\']';
+        foreach ($attrs as $a) $html = preg_replace('~<([a-z][a-z0-9]*)\b[^>]*' . $a . '[^>]*>.*?</\1>~is', ' ', $html) ?? $html;
+        return $html;
+    }
+
+    /**
+     * Números escritos para que cualquier voz los lea bien (2.4 del plugin de WordPress). Las voces en español toman la
+     * coma como decimal: con formato "point", "1,000" → "1000" y "4.7" → "4 punto 7"; con "comma", "1.000" → "1000" y
+     * "4,7" → "4 coma 7". Fechas (4.7.2024), versiones (v2.3) e IP no se tocan; el texto en inglés tampoco.
+     */
+    function au_numbers(string $text, string $lang, ?string $format = null): string
+    {
+        $format = $format ?? au_settings()['numbers'];
+        if ($lang === 'en' || !in_array($format, ['point', 'comma'], true) || !preg_match('/\d[.,]\d/', $text)) return $text;
+        [$th, $dec, $word] = $format === 'point' ? [',', '.', 'punto'] : ['.', ',', 'coma'];
+        $t = preg_quote($th, '/'); $d = preg_quote($dec, '/');
+        $before = '(?<![\d.,\p{L}])'; $after = '(?!\d|[.,]\d)';
+        $text = preg_replace_callback('/' . $before . '(\d{1,3}(?:' . $t . '\d{3})+)(?:' . $d . '(\d+))?' . $after . '/u',
+            fn($m) => str_replace($th, '', $m[1]) . (isset($m[2]) && $m[2] !== '' ? ' ' . $word . ' ' . $m[2] : ''), $text) ?? $text;
+        return preg_replace('/' . $before . '(\d+)' . $d . '(\d+)' . $after . '/u', '$1 ' . $word . ' $2', $text) ?? $text;
+    }
+
     /** Texto plano a partir de HTML: párrafos y títulos como pausas, sin URL ni espacios repetidos. */
     function au_plain(string $html): string
     {
+        $html = au_exclude($html);
         $s = preg_replace('~<(script|style|figure|figcaption|iframe|svg)\b[^>]*>.*?</\1>~is', ' ', $html) ?? $html;
         $s = preg_replace('~</(p|div|h[1-6]|li|blockquote|tr|section|article)>|<br\s*/?>~i', ". \n", $s) ?? $s;
         $s = html_entity_decode(strip_tags($s), ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -97,7 +151,7 @@ if (!function_exists('au_settings')) {
             $cut = max(mb_strrpos($text, '. ') ?: 0, mb_strrpos($text, "\n") ?: 0);
             if ($cut > $o['max_chars'] * 0.6) $text = mb_substr($text, 0, $cut + 1);
         }
-        return $text;
+        return au_numbers($text, $lang);
     }
 
     /** HTML del editor o Markdown heredado, sin pasar por los ganchos (para no leer los enlaces automáticos, etc.). */
@@ -155,7 +209,7 @@ if (!function_exists('au_settings')) {
     /** Límite de bytes por petición de cada proveedor (con margen). */
     function au_limit(string $provider): int
     {
-        return ['openai' => 4000, 'elevenlabs' => 2500, 'azure' => 8000, 'google' => 4500, 'prueba' => 100000][$provider] ?? 3000;
+        return ['openai' => 4000, 'elevenlabs' => 2500, 'cartesia' => 3000, 'azure' => 8000, 'google' => 4500, 'prueba' => 100000][$provider] ?? 3000;
     }
 
     /** Convierte un trozo de texto en bytes MP3 con el proveedor configurado. Lanza RuntimeException si falla. */
@@ -175,6 +229,15 @@ if (!function_exists('au_settings')) {
                 if ($o['elevenlabs_key'] === '') throw new RuntimeException('Falta la clave de ElevenLabs en Ajustes → Audio.');
                 return cms_http_post('https://api.elevenlabs.io/v1/text-to-speech/' . rawurlencode($o['elevenlabs_voice']) . '?output_format=mp3_44100_128',
                     ['text' => $text, 'model_id' => $o['elevenlabs_model']], ['xi-api-key: ' . $o['elevenlabs_key'], 'Accept: audio/mpeg'], 180);
+            case 'cartesia':
+                if ($o['cartesia_key'] === '') throw new RuntimeException('Falta la clave de Cartesia en Ajustes → Audio.');
+                if ($o['cartesia_voice'] === '') throw new RuntimeException('Falta el ID de la voz de Cartesia en Ajustes → Audio.');
+                $body = ['model_id' => $o['cartesia_model'], 'transcript' => $text, 'voice' => ['id' => $o['cartesia_voice']], 'language' => substr(preg_replace('/[^a-z]/', '', strtolower($lang)) ?: 'es', 0, 2),
+                         'output_format' => ['container' => 'mp3', 'sample_rate' => 44100, 'bit_rate' => 128000]];
+                if (abs($o['cartesia_speed'] - 1.0) > 0.001) $body['generation_config'] = ['speed' => round($o['cartesia_speed'], 2)];
+                $mp3 = cms_http_post('https://api.cartesia.ai/tts/bytes', $body, ['Authorization: Bearer ' . $o['cartesia_key'], 'Cartesia-Version: ' . AU_CARTESIA_VERSION], 180);
+                if (($j = json_decode($mp3, true)) !== null) throw new RuntimeException('no devolvió audio: ' . (string) ($j['message'] ?? $j['error'] ?? substr($mp3, 0, 200)));   // un error en JSON no se guarda como .mp3
+                return $mp3;
             case 'azure':
                 if ($o['azure_key'] === '') throw new RuntimeException('Falta la clave de Azure en Ajustes → Audio.');
                 $voice = $o['azure_voice'];
@@ -194,6 +257,50 @@ if (!function_exists('au_settings')) {
                 return (string) base64_decode((string) $j['audioContent'], true);
         }
         throw new RuntimeException('Proveedor de voz desconocido: ' . $o['provider']);
+    }
+
+    /**
+     * Prueba de conexión: una petición autenticada ligera con la clave guardada (listar modelos o voces, o emitir un
+     * token), sin sintetizar ni gastar créditos. Devuelve [ok, mensaje, milisegundos].
+     */
+    function au_test_connection(): array
+    {
+        $o = au_settings();
+        $p = $o['provider'];
+        $t0 = microtime(true);
+        try {
+            switch ($p) {
+                case 'prueba': $msg = 'El proveedor de prueba no se conecta a nada.'; break;
+                case 'openai':
+                    if ($o['openai_key'] === '') throw new RuntimeException('falta la clave.');
+                    $j = json_decode(cms_http_post('https://api.openai.com/v1/models', null, ['Authorization: Bearer ' . $o['openai_key']], 20), true);
+                    $msg = 'clave válida (' . count((array) ($j['data'] ?? [])) . ' modelos disponibles).'; break;
+                case 'elevenlabs':
+                    if ($o['elevenlabs_key'] === '') throw new RuntimeException('falta la clave.');
+                    $j = json_decode(cms_http_post('https://api.elevenlabs.io/v1/voices/' . rawurlencode($o['elevenlabs_voice']), null, ['xi-api-key: ' . $o['elevenlabs_key']], 20), true);
+                    $msg = 'clave válida; voz "' . (string) ($j['name'] ?? $o['elevenlabs_voice']) . '".'; break;
+                case 'cartesia':
+                    if ($o['cartesia_key'] === '') throw new RuntimeException('falta la clave.');
+                    $h = ['Authorization: Bearer ' . $o['cartesia_key'], 'Cartesia-Version: ' . AU_CARTESIA_VERSION];
+                    if ($o['cartesia_voice'] === '') { cms_http_post('https://api.cartesia.ai/voices?limit=1', null, $h, 20); $msg = 'clave válida, pero falta el ID de la voz.'; break; }
+                    $j = json_decode(cms_http_post('https://api.cartesia.ai/voices/' . rawurlencode($o['cartesia_voice']), null, $h, 20), true);
+                    $msg = 'clave válida; voz "' . (string) ($j['name'] ?? $o['cartesia_voice']) . '"' . (!empty($j['language']) ? ' (' . $j['language'] . ')' : '') . '.'; break;
+                case 'azure':
+                    if ($o['azure_key'] === '') throw new RuntimeException('falta la clave.');
+                    $region = preg_replace('/[^a-z0-9]/', '', strtolower($o['azure_region'])) ?: 'eastus';
+                    cms_http_post('https://' . $region . '.api.cognitive.microsoft.com/sts/v1.0/issueToken', '', ['Ocp-Apim-Subscription-Key: ' . $o['azure_key']], 20);
+                    $msg = 'clave válida en la región ' . $region . '.'; break;
+                case 'google':
+                    if ($o['google_key'] === '') throw new RuntimeException('falta la clave.');
+                    $j = json_decode(cms_http_post('https://texttospeech.googleapis.com/v1/voices?languageCode=' . (preg_match('/^([a-z]{2}-[A-Z]{2})/', $o['google_voice'], $m) ? $m[1] : 'es-US') . '&key=' . rawurlencode($o['google_key']), null, [], 20), true);
+                    $names = array_column((array) ($j['voices'] ?? []), 'name');
+                    $msg = 'clave válida' . ($names && !in_array($o['google_voice'], $names, true) ? ', pero la voz "' . $o['google_voice'] . '" no está en la lista de ese idioma.' : '.'); break;
+                default: throw new RuntimeException('proveedor desconocido.');
+            }
+            return [true, au_provider_label($p) . ': ' . $msg, (int) round((microtime(true) - $t0) * 1000)];
+        } catch (\Throwable $e) {
+            return [false, au_provider_label($p) . ': ' . $e->getMessage(), (int) round((microtime(true) - $t0) * 1000)];
+        }
     }
 
     /** Carpeta y ruta relativa del MP3 de un elemento. */

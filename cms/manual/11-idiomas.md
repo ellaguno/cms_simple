@@ -31,7 +31,7 @@ Con el paquete **Aula** un curso es **el mismo** en los dos idiomas: mismas lecc
 
 ### Importar la versión en inglés de un curso
 
-El importador del aula (Aula → Alumnos y avance → Importar) busca una subcarpeta **`en/`** junto al curso, con la misma forma que la versión en español, siempre que el inglés esté activo en Ajustes → Idiomas:
+El importador del aula (Cursos → Subir e importar un curso) busca una subcarpeta **`en/`** junto al curso, con la misma forma que la versión en español, siempre que el inglés esté activo en Ajustes → Idiomas:
 
 ```
 capacitacion/iu-102/            (la versión en español, como siempre)
@@ -84,7 +84,7 @@ Cómo se comporta:
 
 **Navegador en otro idioma** (1.54): justo debajo eliges qué ve quien tiene el navegador en un idioma que el sitio no ofrece (francés, alemán, japonés…). De serie se busca su siguiente idioma preferido que sí esté activo y, si no hay, se queda en el principal. Si eliges una versión —por ejemplo **La versión en inglés**— solo cuenta el idioma principal de su navegador: español → español; inglés, francés o cualquier otro → inglés.
 
-**Si la versión en inglés salió como un curso aparte** (antes de 1.54): pasaba cuando el curso en español se importó con «Cambiar las páginas viejas por una redirección» y la carpeta `en/` se subió después; se creaba un curso llamado «en» y todas las versiones en inglés caían en él. Desde 1.54, Aula → Importar avisa y lo borra con un botón; después revisa cada curso en español de la lista y usa **Completar**.
+**Si la versión en inglés salió como un curso aparte** (antes de 1.54): pasaba cuando el curso en español se importó con «Cambiar las páginas viejas por una redirección» y la carpeta `en/` se subió después; se creaba un curso llamado «en» y todas las versiones en inglés caían en él. Desde 1.54, el importador (hoy en Cursos → Subir e importar un curso) avisa y lo borra con un botón; después revisa cada curso en español de la lista y usa **Completar**.
 
 **Cursos del aula por idioma** (1.54): con **Ajustes → Aula → Cursos por idioma**, cada idioma lista solo sus cursos: `/en/courses` muestra los que tienen título en inglés y `/cursos` los que lo tienen en español; lo mismo en «Otros cursos» de `/aula`. Los cursos en que el alumno ya está inscrito siguen en su aula en cualquier idioma, y un enlace directo a un curso sigue abriendo. El botón de idioma de la cabecera cambia de catálogo y se recuerda.
 

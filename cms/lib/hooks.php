@@ -18,6 +18,8 @@
  *                                        para botones o información propios del paquete (echo HTML). Está dentro del
  *                                        <form> del editor: sin <form> propios (no se anidan); botones con form="id".
  *   admin.item.after    acción ($type, $item)  después del <form> del editor (1.39.1): para los <form> de esos botones.
+ *   admin.list.actions  acción ($type)  en la lista de una colección, junto a «+ Nuevo» (1.61): botones propios del
+ *                                        paquete (echo HTML; p. ej. el aula pone «Subir e importar un curso» en Cursos).
  *   route      filtro  (null, $seg, $lang)  en el enrutador, para una URL que nada atendió (1.41): devuelve
  *                                        ['file' => plantilla, 'page' => [...], 'type', 'item'] o null. Puede atender
  *                                        un POST y redirigir: todavía no se ha enviado nada al navegador.

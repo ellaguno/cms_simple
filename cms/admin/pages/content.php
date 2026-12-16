@@ -125,7 +125,7 @@ $filtered = $q !== '' || $status !== '' || $colFilters;
 
 admin_header($def['label'] ?? $type, 'content:' . $type);
 ?>
-<p class="ad-actions"><a class="ad-btn" href="<?= admin_url('edit', ['type' => $type]) ?>">+ <?= cms_e($def['label_singular'] ?? 'Nuevo') ?></a><?php if (!empty($def['help'])): ?> <span class="ad-help"><?= cms_e($def['help']) ?></span><?php endif; ?></p>
+<p class="ad-actions"><a class="ad-btn" href="<?= admin_url('edit', ['type' => $type]) ?>">+ <?= cms_e($def['label_singular'] ?? 'Nuevo') ?></a><?php cms_do('admin.list.actions', $type); ?><?php if (!empty($def['help'])): ?> <span class="ad-help"><?= cms_e($def['help']) ?></span><?php endif; ?></p>
 <?php if (!$all): ?><p class="ad-help">Aún no hay elementos.</p><?php else: ?>
 <form method="get" class="ad-filter" role="search">
   <input type="hidden" name="p" value="content"><input type="hidden" name="type" value="<?= cms_e($type) ?>">

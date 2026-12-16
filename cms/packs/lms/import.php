@@ -180,10 +180,19 @@ function lms_import_plan(string $rel, array $opt = []): array
     ];
     $lessons = []; $warn = [];
     foreach ($mods as $i => $m) {
+        // 1.16: el video puede venir ya en YouTube/Vimeo ("youtube" en MODULOS, o "archivo" con una dirección): se usa
+        // esa dirección y no hace falta subir el .mp4
+        $ext = trim((string) ($m['youtube'] ?? $m['url'] ?? ''));
         $file = trim((string) ($m['archivo'] ?? ''), '/');
-        if ($file === '') continue;
-        $video = $rel . '/' . $file;
-        if (!is_file(CMS_ROOT . '/' . $video)) $warn[] = 'No existe ' . $video;
+        if (preg_match('~^https?://~i', $file)) { $ext = $ext !== '' ? $ext : $file; }
+        if ($ext !== '' && !preg_match('~^https?://~i', $ext)) $ext = '';
+        if ($file === '' && $ext === '') continue;
+        if ($ext !== '') $video = $ext;
+        else {
+            $video = $rel . '/' . $file;
+            if (!is_file(CMS_ROOT . '/' . $video)) $warn[] = 'No existe ' . $video;
+        }
+        if ($file === '' || preg_match('~^https?://~i', $file)) $file = sprintf('videos/%02d.mp4', $i + 1);   // para la portada y el slug
         $posterRel = $rel . '/' . preg_replace('/\.(mp4|webm|m4v|mov)$/i', '.jpg', str_replace('videos/', 'portadas/', $file));
         $base = cms_slugify(pathinfo($file, PATHINFO_FILENAME));
         $lessons[] = [
@@ -204,6 +213,88 @@ function lms_import_plan(string $rel, array $opt = []): array
         if ($lp) $langs[$L] = $lp;
     }
     return ['course' => $course, 'lessons' => $lessons, 'soon' => $soon, 'series' => $series, 'warn' => $warn, 'rel' => $rel, 'catalog' => $catalog ? $parent : '', 'extras' => $extras, 'langs' => $langs];
+}
+
+/**
+ * Sube el .zip de un curso (1.16) y lo deja en /capacitacion/<curso>/, listo para importar. Acepta el zip con la
+ * carpeta capacitacion/ arriba o sin ella (el contenido de capacitacion/ directamente). Devuelve
+ * [ok, mensajes, carpeta del curso para «Revisar» o ''].
+ */
+function lms_import_upload(string $tmp, string $name): array
+{
+    require_once CMS_ROOT . '/cms/admin/inc/files.php';
+    if (strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'zip') return [false, ['Sube el curso como un archivo .zip.'], ''];
+    if (!class_exists('ZipArchive')) return [false, ['Este servidor no tiene la extensión zip de PHP: sube el curso en Archivos y carpetas.'], ''];
+    $z = new ZipArchive();
+    if ($z->open($tmp) !== true) return [false, ['El archivo no es un .zip válido.'], ''];
+    $entries = [];
+    for ($i = 0; $i < $z->numFiles; $i++) {
+        $e = str_replace('\\', '/', (string) $z->getNameIndex($i));
+        if ($e !== '' && strpos($e, '__MACOSX/') !== 0) $entries[] = ltrim($e, '/');
+    }
+    $z->close();
+    if (!$entries) return [false, ['El .zip está vacío.'], ''];
+    $base = 'capacitacion';
+    // con la carpeta capacitacion/ arriba (los archivos sueltos de la raíz, como un LEEME.md, se ignoran) o sin ella
+    $withRoot = (bool) array_filter($entries, fn($e) => stripos($e, $base . '/') === 0);
+    $abs = CMS_ROOT . '/' . $base;
+    $new = !is_dir($abs);
+    if ($new && !@mkdir($abs, 0755, true)) return [false, ['No se pudo crear /' . $base . '/ (permisos en la raíz del sitio).'], ''];
+    if ($new) fm_protect($abs);
+    $tops = [];
+    [$n, $skipped] = $withRoot ? fm_unzip($tmp, CMS_ROOT, true, $tops) : fm_unzip($tmp, $abs);
+    if (!$n) return [false, ['No se extrajo ningún archivo del .zip.' . ($skipped ? ' ' . $skipped . ' entradas con tipo o nombre no permitido.' : '')], ''];
+    // la carpeta del curso: la que trae su index.html (no el catálogo ni una versión en otro idioma)
+    $dirs = [];
+    foreach ($entries as $e) {
+        if ($withRoot && stripos($e, $base . '/') !== 0) continue;
+        $e = $withRoot ? substr($e, strlen($base) + 1) : $e;
+        if (preg_match('~^([^/]+)/index\.html?$~i', $e, $m)) $dirs[$base . '/' . $m[1]] = true;
+    }
+    $cands = lms_import_candidates();
+    $dir = '';
+    foreach (array_keys($dirs) as $d) if (isset($cands[$d]) && !lms_imp_is_lang_dir($d)) { $dir = $d; break; }
+    $msgs = [$n . ' archivo(s) en /' . $base . '/.' . ($skipped ? ' ' . $skipped . ' omitidos (tipo o nombre no permitido).' : '')];
+    if ($dir === '' && $dirs) $msgs[] = 'Ninguna carpeta del .zip trae un curso para importar (un index.html con la lista MODULOS).';
+    return [true, $msgs, $dir];
+}
+
+/**
+ * Pasa los videos de las lecciones de un curso a direcciones de YouTube o Vimeo (1.16). $urls: slug de lección =>
+ * dirección (las vacías no se tocan). Con $deleteLocal, borra el video local que deja de usarse si ninguna otra lección
+ * lo usa. Solo el idioma principal. Devuelve [cambiadas, borrados, errores].
+ */
+function lms_import_set_videos(string $courseSlug, array $urls, bool $deleteLocal): array
+{
+    $lt = lms_lesson_type(); $def = cms_default_lang();
+    $changed = 0; $deleted = 0; $errs = [];
+    $lessons = lms_lessons($courseSlug, false);
+    $used = function (string $path, string $except) use ($lt): bool {   // ¿otra lección (de cualquier curso) usa el archivo?
+        foreach (cms_items($lt, false) as $l) {
+            if ((string) $l['slug'] === $except) continue;
+            $full = cms_item($lt, (string) $l['slug'], false) ?: $l;
+            if (in_array($path, lms_lesson_media_all($full, 'video'), true)) return true;
+        }
+        return false;
+    };
+    foreach ($lessons as $l) {
+        $slug = (string) $l['slug'];
+        $u = trim((string) ($urls[$slug] ?? ''));
+        if ($u === '') continue;
+        if (!preg_match('~^https?://(www\.|m\.)?(youtube\.com|youtu\.be|vimeo\.com|player\.vimeo\.com)/~i', $u)) { $errs[] = cms_f($l, 'title', $def) . ': no es una dirección de YouTube o Vimeo.'; continue; }
+        $full = cms_item($lt, $slug, false);
+        if (!$full) continue;
+        $old = lms_lesson_media($full, 'video', $def);
+        if ($old === $u) continue;
+        if (is_array($full['video'] ?? null)) $full['video'][$def] = $u; else $full['video'] = $u;
+        if (!cms_item_save($lt, $full)) { $errs[] = cms_f($l, 'title', $def) . ': no se pudo guardar.'; continue; }
+        $changed++;
+        if ($deleteLocal && $old !== '' && !preg_match('~^https?://~i', $old) && strpos($old, '..') === false) {
+            $abs = CMS_ROOT . '/' . ltrim($old, '/');
+            if (is_file($abs) && preg_match('~\.(mp4|webm|m4v|mov)$~i', $abs) && !$used($old, $slug) && @unlink($abs)) $deleted++;
+        }
+    }
+    return [$changed, $deleted, $errs];
 }
 
 /** Página que reemplaza a una vieja: lleva a la nueva dirección (meta refresh + enlace; sin PHP, sirve en carpetas estáticas). */

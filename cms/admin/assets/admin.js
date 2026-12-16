@@ -62,6 +62,9 @@
 
   /* ---------------- listados: el selector de filtro (categoría, autor…) aplica al cambiar ---------------- */
   document.querySelectorAll("[data-filter-auto]").forEach(function (sel) { sel.addEventListener("change", function () { sel.form && sel.form.submit(); }); });
+  // 1.61: un <input type=file data-auto-submit> (oculto en un botón) envía su formulario al elegir el archivo; con
+  // requestSubmit para que corra el aviso de data-busy. Lo usan Archivos y carpetas, Medios, Diseño y el aula.
+  document.querySelectorAll("input[type=file][data-auto-submit]").forEach(function (inp) { if (inp.closest("[data-dropzone]")) return; inp.addEventListener("change", function () { if (inp.files.length && inp.form) (inp.form.requestSubmit ? inp.form.requestSubmit() : inp.form.submit()); }); });
 
   /* ---------------- página padre → prefijo de la ruta ---------------- */
   var parentSel = document.querySelector('select[name="parent"]'), parentPath = document.querySelector("[data-parent-path]");

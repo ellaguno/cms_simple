@@ -8,7 +8,8 @@
  *   &tab=evaluaciones   evaluaciones: por calificar, cada evaluación con intentos, aprobados y promedio
  *   &quiz=<evaluación>  resultados de una evaluación por alumno; &id=<alumno>[&n=<intento>] revisa y califica un intento
  *   &csv=alumnos|<curso>|quiz:<evaluación>  exportación CSV (UTF-8 con BOM, para Excel)
- *   &tab=importar[&dir=<carpeta>]  importar un curso hecho a mano en Archivos y carpetas (import.php)
+ *   &tab=importar[&dir=<carpeta>]  subir el .zip de un curso e importarlo (import.php). Desde 1.16 cuelga de Cursos en
+ *                                  el menú (botón «Subir e importar un curso» en la lista) y no de Alumnos y avance
  *   &tab=scorm          paquetes SCORM 1.2: subir, crear la lección que lo usa, borrar (scorm.php)
  *   &scorm_export=<curso>[&videos=1&files=1]  descargar el curso como paquete SCORM 1.2
  */
@@ -141,7 +142,24 @@ if (admin_is_post()) {
                'replace_body' => !empty($_POST['replace_body']), 'replace_quiz' => !empty($_POST['replace_quiz']), 'publish_quiz' => !empty($_POST['publish_quiz'])];
         [$ok, $msgs] = $action === 'import' ? lms_import_run(admin_post('dir'), $io) : lms_import_complete(admin_post('dir'), $io);
         admin_flash(implode(' ', $msgs), $ok ? 'ok' : 'err');
-        admin_redirect($ok ? $url(['tab' => 'cursos']) : $url(['tab' => 'importar', 'dir' => admin_post('dir')]));
+        // 1.16: de vuelta al curso importado, en «Videos en YouTube» (el paso que sigue al importar)
+        admin_redirect($url(['tab' => 'importar', 'dir' => admin_post('dir')]) . ($ok ? '#videos-youtube' : '#importar-curso'));
+    }
+    if ($action === 'import_upload') {   // 1.16: subir el .zip de un curso desde Cursos
+        $f = $_FILES['zip'] ?? null;
+        if (!$f || (int) ($f['error'] ?? 4) !== UPLOAD_ERR_OK) {
+            $err = (int) ($f['error'] ?? 4);
+            admin_flash(in_array($err, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? 'El .zip pasa del máximo que acepta el servidor (' . media_human(media_limit_bytes()) . '). Sube los videos a YouTube y arma el zip sin ellos, o súbelo por FTP a /capacitacion/.' : 'No se recibió el .zip.', 'err');
+            admin_redirect($url(['tab' => 'importar']));
+        }
+        [$ok, $msgs, $dir] = lms_import_upload((string) $f['tmp_name'], (string) $f['name']);
+        admin_flash(implode(' ', $msgs) . ($ok && $dir !== '' ? ' Revisa abajo y pulsa «Importar curso».' : ''), $ok ? 'ok' : 'err');
+        admin_redirect($url(['tab' => 'importar'] + ($dir !== '' ? ['dir' => $dir] : [])) . ($dir !== '' ? '#importar-curso' : ''));
+    }
+    if ($action === 'videos_youtube') {   // 1.16: las lecciones pasan a sus videos de YouTube; el .mp4 local se puede borrar
+        [$n, $del, $errs] = lms_import_set_videos($course, (array) ($_POST['yt'] ?? []), !empty($_POST['delete_local']));
+        admin_flash($n . ' lección(es) con su video en YouTube.' . ($del ? ' ' . $del . ' video(s) local(es) borrados.' : '') . ($errs ? ' ' . implode(' ', $errs) : ''), $errs ? 'err' : 'ok');
+        admin_redirect($url(['tab' => 'importar', 'dir' => admin_post('dir')]) . '#videos-youtube');
     }
     if ($action === 'import_forget') {   // curso creado por error desde una carpeta de idioma (antes de 1.54)
         $sl = cms_slugify(admin_post('course'));
@@ -308,18 +326,22 @@ $pill = fn(array $s) => $s['completed'] !== '' ? '<span class="ad-pill on">Termi
 $bar = fn(int $pct) => '<span style="display:inline-block;vertical-align:middle;width:90px;height:6px;border-radius:9px;background:#e6e6e6;overflow:hidden;margin-right:6px"><span style="display:block;height:100%;width:' . max(0, min(100, $pct)) . '%;background:#18b6ef"></span></span>' . $pct . ' %';
 $ago = fn(string $d) => $d === '' ? '—' : cms_e(substr($d, 0, 16));
 
-admin_header('Aula: alumnos y avance', $self);
+if ($tab === 'importar') admin_header('Cursos: subir e importar', 'content:' . $ct);   // 1.16: cuelga de Cursos
+else admin_header('Aula: alumnos y avance', $self);
 ?>
+<?php if ($tab === 'importar'): ?>
+<p class="ad-actions"><a class="ad-btn ad-btn-sm ad-btn-light" href="<?= admin_url('content', ['type' => $ct]) ?>">← Cursos</a> <a class="ad-btn ad-btn-sm ad-btn-light" href="<?= cms_e($url(['tab' => 'cursos'])) ?>">Alumnos y avance por curso</a></p>
+<?php else: ?>
 <div class="ad-stat-head" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
   <nav class="ad-tabs" style="border:0;margin:0;padding:0">
     <a href="<?= cms_e($url()) ?>"<?= $tab === 'alumnos' && $id === '' ? ' style="background:#000;color:#fff"' : '' ?>>Alumnos (<?= count($users) ?>)</a>
     <a href="<?= cms_e($url(['tab' => 'cursos'])) ?>"<?= $tab === 'cursos' ? ' style="background:#000;color:#fff"' : '' ?>>Cursos (<?= count($courses) ?>)</a>
     <a href="<?= cms_e($url(['tab' => 'evaluaciones'])) ?>"<?= $tab === 'evaluaciones' ? ' style="background:#000;color:#fff"' : '' ?>>Evaluaciones (<?= count($quizzes) ?>)<?= $pending ? ' <span class="ad-pill warn">' . count($pending) . ' por calificar</span>' : '' ?></a>
     <a href="<?= cms_e($url(['tab' => 'scorm'])) ?>"<?= $tab === 'scorm' ? ' style="background:#000;color:#fff"' : '' ?>>SCORM</a>
-    <a href="<?= cms_e($url(['tab' => 'importar'])) ?>"<?= $tab === 'importar' ? ' style="background:#000;color:#fff"' : '' ?>>Importar</a>
   </nav>
   <p class="ad-help" style="margin:0">Público: <a href="<?= cms_e(lms_url('', $lang)) ?>" target="_blank" rel="noopener"><?= cms_e(lms_url('', $lang)) ?></a> · <a href="<?= cms_e(cms_url('list:' . $ct, $lang)) ?>" target="_blank" rel="noopener"><?= cms_e(cms_url('list:' . $ct, $lang)) ?></a> · <a href="<?= admin_url('settings') ?>">Ajustes del aula</a></p>
 </div>
+<?php endif; ?>
 <?php if (!cms_type($ct) || !cms_type(lms_lesson_type())): ?>
 <p class="ad-flash err">No existe la colección «<?= cms_e(!cms_type($ct) ? $ct : lms_lesson_type()) ?>». Revisa Ajustes → Aula (colección de cursos y de lecciones).</p>
 <?php endif; ?>
@@ -692,7 +714,15 @@ admin_header('Aula: alumnos y avance', $self);
     $impDef = ['pass' => 80, 'attempts' => 0, 'final_attempts' => 2, 'shuffle' => true, 'reveal' => '', 'gate_final' => true, 'module' => ''];
     $plan = $dir !== '' ? lms_import_plan($dir, $impDef) : null; ?>
 <section class="ad-box">
-  <h2>Importar un curso hecho a mano</h2>
+  <h2>Subir un curso</h2>
+  <form method="post" enctype="multipart/form-data" data-busy="Subiendo y descomprimiendo el curso…" data-busy-note="Con videos puede tardar unos minutos: no cierres la página.">
+    <?= admin_csrf_field() ?><input type="hidden" name="action" value="import_upload"><input type="hidden" name="MAX_FILE_SIZE" value="<?= media_limit_bytes() ?>">
+    <label class="ad-btn">Elegir el .zip del curso <input type="file" name="zip" accept=".zip" hidden data-auto-submit></label>
+    <span class="ad-help">Se descomprime en <code>/capacitacion/</code> (venga o no con esa carpeta arriba) y abre la revisión del curso. Máximo: <?= media_human(media_limit_bytes()) ?>; si los videos ya están en YouTube, el zip puede ir sin ellos (<code>"youtube"</code> en cada lección de <code>MODULOS</code>).</span>
+  </form>
+</section>
+<section class="ad-box">
+  <h2>Cursos listos para importar</h2>
   <p class="ad-help">Para los cursos subidos como carpetas en <a href="<?= admin_url('archivos') ?>">Archivos y carpetas</a> (un <code>index.html</code> con la lista <code>MODULOS</code> de videos, como <code>/capacitacion/arbitraje/</code>). Se crea el curso con una lección por video; los videos se quedan donde están. También trae el contenido de cada lección, los materiales y las evaluaciones si vienen junto (carpetas <code>contenido/</code>, <code>materiales/</code>, <code>evaluaciones/</code> y un <code>curso.json</code> opcional, en la carpeta del curso o en <code>aula/&lt;curso&gt;/</code>); un curso ya importado se puede completar después<?= lms_settings()['protect'] ? ' y su carpeta queda protegida: solo se ven desde el aula, a quien tenga acceso' : '' ?>. Los datos de la tarjeta (temas, para quién, color, duración) se toman del catálogo de la carpeta de arriba si lo hay.</p>
 <?php if (!$cands): ?>
   <p class="ad-help">No encontré carpetas con cursos de ese formato.</p>
@@ -701,7 +731,7 @@ admin_header('Aula: alumnos y avance', $self);
     <thead><tr><th>Carpeta</th><th>Título</th><th></th></tr></thead>
     <tbody>
 <?php foreach ($cands as $rel => $h1): ?>
-      <tr><td><code>/<?= cms_e($rel) ?>/</code></td><td><?= cms_e($h1) ?></td><td class="ad-row-actions"><a class="ad-btn ad-btn-sm<?= $rel === $dir ? '' : ' ad-btn-light' ?>" href="<?= cms_e($url(['tab' => 'importar', 'dir' => $rel])) ?>">Revisar</a></td></tr>
+      <tr><td><code>/<?= cms_e($rel) ?>/</code></td><td><?= cms_e($h1) ?></td><td class="ad-row-actions"><a class="ad-btn ad-btn-sm<?= $rel === $dir ? '' : ' ad-btn-light' ?>" href="<?= cms_e($url(['tab' => 'importar', 'dir' => $rel]) . '#importar-curso') ?>">Revisar</a></td></tr>
 <?php endforeach; ?>
     </tbody>
   </table>
@@ -716,7 +746,7 @@ admin_header('Aula: alumnos y avance', $self);
 <?php if ($plan && isset($plan['error'])): ?>
 <p class="ad-flash err"><?= cms_e($plan['error']) ?></p>
 <?php elseif ($plan): $pc = $plan['course']; $dl = cms_default_lang(); $exists = (bool) cms_item($ct, $pc['slug'], false); ?>
-<section class="ad-box">
+<section class="ad-box" id="importar-curso">
   <h2><?= cms_e($pc['title'][$dl]) ?> <span class="ad-pill"><?= count($plan['lessons']) ?> lecciones</span><?= $exists ? ' <span class="ad-pill warn">ya existe</span>' : '' ?></h2>
   <p class="ad-help">Quedará en <code><?= cms_e(cms_url('item:' . $ct, $dl, $pc['slug'])) ?></code> · <?= cms_e($pc['duration'][$dl] ?: 'sin duración') ?><?= $pc['audience'][$dl] !== '' ? ' · Para: ' . cms_e($pc['audience'][$dl]) : '' ?><?= $pc['topics'][$dl] ? ' · Temas: ' . cms_e(implode(', ', $pc['topics'][$dl])) : '' ?></p>
   <p><?= cms_e($pc['excerpt'][$dl]) ?></p>
@@ -805,6 +835,27 @@ admin_header('Aula: alumnos y avance', $self);
   </form>
 <?php endif; ?>
 </section>
+<?php if ($exists && ($ytLessons = lms_lessons($pc['slug'], false))): ?>
+<section class="ad-box" id="videos-youtube">
+  <h2>Videos en YouTube <small class="ad-help" style="display:inline">opcional · para no pagar el tráfico de los videos</small></h2>
+  <p class="ad-help">Sube los videos a YouTube (pueden ser «No listados») y pega aquí la dirección de cada uno. La lección pasa a usar YouTube (el avance del alumno se sigue igual) y, si marcas la casilla, se borra el .mp4 de <code>/capacitacion/</code>. Las casillas vacías no se tocan.</p>
+  <form method="post" class="ad-form">
+    <?= admin_csrf_field() ?><input type="hidden" name="action" value="videos_youtube"><input type="hidden" name="course" value="<?= cms_e($pc['slug']) ?>"><input type="hidden" name="dir" value="<?= cms_e($plan['rel']) ?>">
+    <table class="ad-table">
+      <thead><tr><th>#</th><th>Lección</th><th>Video ahora</th><th>Dirección de YouTube</th></tr></thead>
+      <tbody>
+<?php foreach ($ytLessons as $yl): $ylf = cms_item(lms_lesson_type(), (string) $yl['slug'], false) ?: $yl; $cur = lms_lesson_media($ylf, 'video', $dl); $isExt = (bool) preg_match('~^https?://~i', $cur); ?>
+        <tr><td><?= cms_e((string) ($yl['order'] ?? '')) ?></td><td><strong><?= cms_e((string) cms_f($yl, 'title', $dl)) ?></strong></td>
+          <td><?= $cur === '' ? '<span class="ad-help">sin video</span>' : ($isExt ? '<span class="ad-pill on">YouTube/Vimeo</span>' : '<code>' . cms_e($cur) . '</code>' . (is_file(CMS_ROOT . '/' . $cur) ? '' : ' <span class="ad-pill warn">ya no está</span>')) ?></td>
+          <td><input type="url" name="yt[<?= cms_e((string) $yl['slug']) ?>]" value="<?= $isExt ? cms_e($cur) : '' ?>" placeholder="https://youtu.be/…" style="width:100%"></td></tr>
+<?php endforeach; ?>
+      </tbody>
+    </table>
+    <label class="ad-check"><input type="checkbox" name="delete_local" value="1" checked> Borrar el .mp4 local de cada lección que pase a YouTube (si ninguna otra lección lo usa)</label>
+    <p><button class="ad-btn" type="submit">Guardar los videos</button> <a class="ad-btn ad-btn-light" href="<?= admin_url('content', ['type' => $ct]) ?>">Listo: volver a Cursos</a></p>
+  </form>
+</section>
+<?php endif; ?>
 <?php endif; ?>
 
 <?php elseif ($tab === 'cursos'): /* ============================== cursos */ ?>

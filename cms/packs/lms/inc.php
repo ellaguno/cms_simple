@@ -1628,6 +1628,12 @@ if (!function_exists('lms_settings')) {
     /* ================================================================== ganchos */
 
     cms_on('route', fn($r, array $seg, string $lang) => $r ?? lms_route($seg, $lang));
+    // en la lista de Cursos del panel (1.16): subir el .zip de un curso e importarlo sin pasar por Archivos y carpetas
+    cms_on('admin.list.actions', function (string $type) {
+        if ($type !== lms_course_type() || !function_exists('admin_url')) return;
+        $imp = admin_url('pack:lms', ['tab' => 'importar']);
+        echo ' <a class="ad-btn ad-btn-light" href="' . cms_e($imp) . '">Subir e importar un curso</a>';
+    });
 
     // al guardar una lección, su video y sus materiales de carpeta propia quedan sin acceso directo
     cms_on('item.save', function (string $type, array $item) {

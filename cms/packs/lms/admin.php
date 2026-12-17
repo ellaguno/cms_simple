@@ -145,6 +145,33 @@ if (admin_is_post()) {
         // 1.16: de vuelta al curso importado, en «Videos en YouTube» (el paso que sigue al importar)
         admin_redirect($url(['tab' => 'importar', 'dir' => admin_post('dir')]) . ($ok ? '#videos-youtube' : '#importar-curso'));
     }
+    if ($action === 'import_chunk') {   // 1.16.1: el .zip de un curso llega en trozos (sin el tope de subida del servidor)
+        $jsonOut = function (int $code, array $data): void {
+            http_response_code($code); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+            echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); exit;
+        };
+        $tok = preg_replace('/[^a-f0-9]/', '', admin_post('token'));
+        $i = (int) admin_post('index'); $n = (int) admin_post('total'); $off = (int) admin_post('offset');
+        $f = $_FILES['part'] ?? null;
+        if (strlen($tok) < 16 || $n < 1 || $n > 5000 || $i < 0 || $i >= $n || !$f || (int) ($f['error'] ?? 4) !== UPLOAD_ERR_OK)
+            $jsonOut(400, ['error' => 'Llegó un trozo incompleto del .zip. Vuelve a elegir el archivo.']);
+        $tmpDir = CMS_DATA . '/import-tmp';
+        if (!is_dir($tmpDir) && !@mkdir($tmpDir, 0755, true)) $jsonOut(500, ['error' => 'No se puede escribir en data/import-tmp/.']);
+        foreach (glob($tmpDir . '/curso-*.zip') ?: [] as $old) if (@filemtime($old) < time() - 86400) @unlink($old);   // restos de subidas a medias
+        $part = $tmpDir . '/curso-' . $tok . '.zip';
+        if ($i === 0) @unlink($part);
+        clearstatcache(true, $part);
+        if ((is_file($part) ? filesize($part) : 0) !== $off) $jsonOut(409, ['error' => 'Se perdió un trozo en el camino. Vuelve a elegir el archivo.']);
+        $in = @fopen((string) $f['tmp_name'], 'rb'); $out = @fopen($part, 'ab');
+        if (!$in || !$out) $jsonOut(500, ['error' => 'No se pudo guardar el trozo en data/import-tmp/.']);
+        stream_copy_to_stream($in, $out); fclose($in); fclose($out);
+        if ($i < $n - 1) $jsonOut(200, ['ok' => true]);
+        @set_time_limit(0);
+        [$ok, $msgs, $dir] = lms_import_upload($part, admin_post('name'));
+        @unlink($part);
+        admin_flash(implode(' ', $msgs) . ($ok && $dir !== '' ? ' Revisa abajo y pulsa «Importar curso».' : ''), $ok ? 'ok' : 'err');
+        admin_redirect($url(['tab' => 'importar'] + ($dir !== '' ? ['dir' => $dir] : [])) . ($dir !== '' ? '#importar-curso' : ''));
+    }
     if ($action === 'import_upload') {   // 1.16: subir el .zip de un curso desde Cursos
         $f = $_FILES['zip'] ?? null;
         if (!$f || (int) ($f['error'] ?? 4) !== UPLOAD_ERR_OK) {
@@ -715,10 +742,10 @@ else admin_header('Aula: alumnos y avance', $self);
     $plan = $dir !== '' ? lms_import_plan($dir, $impDef) : null; ?>
 <section class="ad-box">
   <h2>Subir un curso</h2>
-  <form method="post" enctype="multipart/form-data" data-busy="Subiendo y descomprimiendo el curso…" data-busy-note="Con videos puede tardar unos minutos: no cierres la página.">
+  <form method="post" enctype="multipart/form-data" data-busy="Subiendo y descomprimiendo el curso…" data-busy-note="Con videos puede tardar unos minutos: no cierres la página." data-chunked="import_chunk">
     <?= admin_csrf_field() ?><input type="hidden" name="action" value="import_upload"><input type="hidden" name="MAX_FILE_SIZE" value="<?= media_limit_bytes() ?>">
     <label class="ad-btn">Elegir el .zip del curso <input type="file" name="zip" accept=".zip" hidden data-auto-submit></label>
-    <span class="ad-help">Se descomprime en <code>/capacitacion/</code> (venga o no con esa carpeta arriba) y abre la revisión del curso. Máximo: <?= media_human(media_limit_bytes()) ?>; si los videos ya están en YouTube, el zip puede ir sin ellos (<code>"youtube"</code> en cada lección de <code>MODULOS</code>).</span>
+    <span class="ad-help">Se descomprime en <code>/capacitacion/</code> (venga o no con esa carpeta arriba) y abre la revisión del curso. Se sube por partes, así que no importa cuánto pese; si los videos ya están en YouTube, el zip puede ir sin ellos (<code>"youtube"</code> en cada lección de <code>MODULOS</code>).</span>
   </form>
 </section>
 <section class="ad-box">

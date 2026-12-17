@@ -1,7 +1,7 @@
 {
-  "version": "1.61.0",
-  "date": "2026-12-16",
-  "notes": "Aula (paquete 1.16): subir e importar un curso sin salir de Cursos. La lista de Cursos tiene «Subir e importar un curso»: se elige el .zip y se descomprime solo en /capacitacion/, venga o no con esa carpeta arriba (los archivos sueltos de la raíz del zip, como un LEEME, se ignoran). Al subirlo se abre directo la revisión del curso, ya a la vista, con el botón para importar; «Revisar» de la lista también lleva ahí. La página de importar ahora cuelga de Cursos en el menú, no de Alumnos y avance (esa pestaña ya no está).\nVideos en YouTube: al importar, el curso abre en «Videos en YouTube», donde se pega la dirección de cada lección; la lección pasa a usar YouTube (el avance se sigue igual) y, si se marca, se borra el .mp4 de /capacitacion/ para no pagar su tráfico. Las casillas vacías no se tocan. Un curso también puede traer sus videos ya en YouTube: \"youtube\" en cada lección de MODULOS, y entonces el zip puede ir sin los .mp4.\nPanel: los botones de subir que eligen un archivo (Subir un .zip con carpetas en Archivos y carpetas, Instalar un tema) ya envían el formulario al elegirlo; antes no hacían nada. Para paquetes: gancho admin.list.actions ($type) para poner botones junto a «+ Nuevo» en la lista de una colección, y las funciones de Archivos y carpetas en cms/admin/inc/files.php.",
+  "version": "1.61.1",
+  "date": "2026-12-17",
+  "notes": "Aula (paquete 1.16.1): «Subir e importar un curso» manda el .zip por partes (trozos de hasta 8 MB, con avance en pantalla), así que ya no importa cuánto pese ni el límite de subida del servidor; antes un curso con videos que pasaba de ese límite fallaba con «El servidor respondió 403».\nPanel: cuando algo que se sube pasa del máximo del servidor, el aviso lo dice («El envío pesa 92 MB y el servidor acepta hasta 64 MB») en vez de «Sesión inválida (CSRF)»: PHP descarta el formulario entero, también su llave de sesión. Los formularios con progreso avisan antes de enviar y muestran el motivo que da el servidor.",
   "url": "https://github.com/ellaguno/cms_simple/archive/refs/heads/main.zip",
   "subdir": "cms",
   "min_version": "1.10.0",

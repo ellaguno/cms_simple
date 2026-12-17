@@ -799,6 +799,17 @@
       if (e.defaultPrevented || !window.fetch || !window.FormData) return;
       e.preventDefault();
       if (busyNow) return;
+      // 1.61.1: un archivo que pasa del máximo del servidor se avisa antes de mandarlo (PHP lo descartaría entero y
+      // respondería «sesión inválida»); con data-chunked el archivo se manda en trozos y no hay máximo
+      var maxIn = f.querySelector("input[name=MAX_FILE_SIZE]"), maxB = maxIn ? parseInt(maxIn.value, 10) || 0 : 0;
+      var chunkAction = f.getAttribute("data-chunked"), bigFile = null, total = 0;
+      Array.prototype.forEach.call(f.querySelectorAll("input[type=file]"), function (fi) {
+        Array.prototype.forEach.call(fi.files || [], function (x) { total += x.size; if (!bigFile || x.size > bigFile.size) bigFile = x; });
+      });
+      if (maxB && total > maxB && !chunkAction) {
+        alert("El archivo pesa " + mb(total) + " y el servidor acepta hasta " + mb(maxB) + ". Súbelo en partes más chicas o por FTP.");
+        return;
+      }
       busyNow = true;
       var btn = e.submitter || f.querySelector("[type=submit]");
       var body = new FormData(f);
@@ -825,16 +836,45 @@
         note.innerHTML = "<div><strong>No se pudo terminar.</strong><br><small>" + escapeHtml(msg) + ' </small> <button type="button" class="ad-btn ad-btn-sm ad-btn-light">Recargar la página</button></div>';
         note.querySelector("button").addEventListener("click", function () { location.reload(); });
       }
+      function why(r) {   // el texto del servidor si es un aviso corto (p. ej. «El envío pesa…»), si no, el código
+        var t = (r.text || "").trim();
+        return t && t.length < 300 && t.indexOf("<") < 0 ? t : "El servidor respondió " + r.status + ". Recarga para ver si se completó.";
+      }
+      if (chunkAction && bigFile) return sendChunks();
+      function sendChunks() {   // 1.61.1: el archivo en trozos de hasta 8 MB, uno tras otro; el último ya hace la acción
+        var size = Math.max(256 * 1024, Math.min(8 * 1024 * 1024, (maxB || 8 * 1024 * 1024) - 128 * 1024));
+        var n = Math.max(1, Math.ceil(bigFile.size / size));
+        var rnd = new Uint8Array(16); (window.crypto || window.msCrypto).getRandomValues(rnd);
+        var token = Array.prototype.map.call(rnd, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+        var csrf = f.querySelector("input[name=_csrf]");
+        function one(i) {
+          noteText("Subiendo " + mb(Math.min((i + 1) * size, bigFile.size)) + " de " + mb(bigFile.size) + " (" + Math.round(100 * i / n) + " %)" + (i === n - 1 ? "; ahora se descomprime…" : "") + ". No cierres esta página.");
+          var b = new FormData();
+          b.append("_csrf", csrf ? csrf.value : ""); b.append("action", chunkAction); b.append("token", token);
+          b.append("index", String(i)); b.append("total", String(n)); b.append("offset", String(i * size)); b.append("name", bigFile.name);
+          b.append("part", bigFile.slice(i * size, Math.min((i + 1) * size, bigFile.size)), "part");
+          return fetch(f.getAttribute("action") || location.href, { method: "POST", body: b, credentials: "same-origin", headers: { "X-CMS-Busy": "1", "Accept": "application/json" } })
+            .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, status: r.status, text: t }; }); })
+            .then(function (r) {
+              var j = null; try { j = JSON.parse(r.text); } catch (x) {}
+              if (!r.ok || !j) return fail(j && j.error ? j.error : why(r));
+              if (j.redirect) { clearInterval(timer); busyNow = false; location.href = j.redirect; return; }
+              return one(i + 1);
+            });
+        }
+        one(0).catch(function () { fail("Se perdió la conexión con el servidor. Vuelve a elegir el archivo para subirlo otra vez."); });
+      }
       fetch(f.getAttribute("action") || location.href, { method: "POST", body: body, credentials: "same-origin", headers: { "X-CMS-Busy": "1", "Accept": "application/json" } })
         .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, status: r.status, text: t }; }); })
         .then(function (r) {
           var j = null; try { j = JSON.parse(r.text); } catch (x) {}
-          if (!j || !j.redirect) return fail(r.ok ? "El servidor respondió algo inesperado. Recarga para ver si se completó." : "El servidor respondió " + r.status + ". Recarga para ver si se completó.");
+          if (!j || !j.redirect) return fail(r.ok ? "El servidor respondió algo inesperado. Recarga para ver si se completó." : why(r));
           clearInterval(timer); busyNow = false;
           location.href = j.redirect;
         })
         .catch(function () { fail("Se perdió la conexión con el servidor. Recarga la página para ver si se completó."); });
     });
   });
+  function mb(n) { return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + " MB"; }
   function escapeHtml(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 })();

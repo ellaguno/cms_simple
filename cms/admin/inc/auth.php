@@ -111,6 +111,14 @@ function admin_csrf(): string
 function admin_csrf_field(): string { return '<input type="hidden" name="_csrf" value="' . cms_e(admin_csrf()) . '">'; }
 function admin_csrf_check(): void
 {
+    // 1.61.1: si el envío pasa de post_max_size, PHP descarta todo el formulario (también _csrf); sin esto se leía
+    // como «sesión inválida» cuando el problema es el tamaño
+    $len = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+    if (!$_POST && !$_FILES && $len > 0) require_once __DIR__ . '/media.php';
+    if (!$_POST && !$_FILES && $len > 0 && $len > media_limit_bytes()) {
+        http_response_code(413);
+        exit('El envío pesa ' . media_human($len) . ' y el servidor acepta hasta ' . media_human(media_limit_bytes()) . '. Súbelo en partes más chicas o por FTP.');
+    }
     $tok = $_POST['_csrf'] ?? ($_SERVER['HTTP_X_CSRF'] ?? '');
     if (!is_string($tok) || !hash_equals(admin_csrf(), $tok)) { http_response_code(403); exit('Sesión inválida (CSRF). Vuelve a intentarlo.'); }
 }

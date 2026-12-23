@@ -923,6 +923,10 @@ Contraseñas con `password_hash`; sesión HttpOnly/SameSite; token CSRF en todos
 subida validada por tipo real de archivo (sin SVG ni ejecutables) y sin ejecución de PHP en `uploads/`; `.htaccess` impide leer `data/`, el PHP de `cms/` y `site/`.
 Si el servidor no es Apache hay que replicar esas reglas.
 
+## Apoya este proyecto
+
+☕ Si este proyecto te sirve, puedes apoyarlo: [cómprame un café](https://buymeacoffee.com/ellaguno).
+
 ## Licencia
 
 MIT. Incluye [Parsedown](https://github.com/erusev/parsedown) (MIT). El panel carga [Quill](https://quilljs.com/) desde CDN (BSD-3).

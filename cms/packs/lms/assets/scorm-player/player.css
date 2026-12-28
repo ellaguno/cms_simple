@@ -23,6 +23,8 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",Robot
 .video{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;margin:0 0 22px}
 .video iframe,.video video{position:absolute;inset:0;width:100%;height:100%;border:0}
 .body img{max-width:100%;height:auto}.body table{border-collapse:collapse;width:100%}.body td,.body th{border:1px solid var(--line);padding:6px 8px;text-align:left}
+.h5p{margin:22px 0 0}.h5p iframe{display:block;width:100%;height:320px;border:0}
+.h5p-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;margin:8px 0 0;font-size:14px;color:var(--muted)}
 .files-l{margin:22px 0 0;padding-top:16px;border-top:1px solid var(--line)}.files-l a{display:block;margin:4px 0;color:var(--acc)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:28px 0 0;padding-top:18px;border-top:1px solid var(--line)}
 .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border-radius:10px;border:1px solid var(--acc);background:var(--acc);color:#fff;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}

@@ -12,7 +12,8 @@
  *
  * Exportar: lms_scorm_export() arma un paquete SCORM 1.2 de un curso (un solo SCO con un reproductor propio:
  * temario, videos, contenido, materiales y evaluaciones) para subirlo al LMS de un cliente; reporta estado,
- * calificación y avance con suspend_data.
+ * calificación y avance con suspend_data. Las actividades H5P van en h5p/<nombre>/ y su reproductor, con su licencia
+ * (GPL-3.0), en h5p-player/; las que piden una calificación mínima cuentan como una evaluación más.
  */
 declare(strict_types=1);
 
@@ -262,6 +263,15 @@ function lms_scorm_export(string $courseSlug, string $lang, array $opt = []): ar
         if (!isset($added[$name])) { $z->addFile($local, $name); $added[$name] = filesize($local); }
         return $name;
     };
+    // una actividad H5P con todo lo suyo, y el reproductor la primera vez
+    $addTree = function (string $dir, string $prefix) use ($z, &$added): void {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $f) {
+            $name = $prefix . '/' . str_replace('\\', '/', substr($f->getPathname(), strlen($dir) + 1));
+            if (!$f->isFile() || isset($added[$name]) || preg_match('/\.php$/i', $name)) continue;
+            $z->addFile($f->getPathname(), $name); $added[$name] = $f->getSize();
+        }
+    };
+    $h5pPlayer = lms_h5p_player();
     $steps = [];
     foreach (lms_steps($courseSlug, false) as $s) {
         $st = ['id' => (string) $s['slug'], 'title' => (string) cms_f($s, 'title', $lang), 'module' => (string) cms_f($s, 'module', $lang)];
@@ -288,7 +298,16 @@ function lms_scorm_export(string $courseSlug, string $lang, array $opt = []): ar
                 } else $vid = ['kind' => 'file', 'src' => $video, 'poster' => ''];
             }
             if (!empty($full['scorm'])) $warn[] = '«' . $st['title'] . '» es un paquete SCORM: no se puede meter dentro de otro; queda como lección sin contenido.';
-            if (!empty($full['h5p'])) $warn[] = 'La actividad H5P de «' . $st['title'] . '» no se incluye en el paquete SCORM.';
+            $act = lms_h5p_rel((string) ($full['h5p'] ?? ''));
+            if ($act !== '') {
+                $info = lms_h5p_info($act);
+                if (isset($info['error']) || !$h5pPlayer) $warn[] = 'La actividad H5P de «' . $st['title'] . '» no se incluyó: ' . ($info['error'] ?? 'falta el paquete «Aula: actividades interactivas» (Catálogo).');
+                else {
+                    $addTree(CMS_ROOT . '/' . $act, $act);
+                    $addTree($h5pPlayer['dir'], 'h5p-player');
+                    $st['h5p'] = ['path' => $act, 'rev' => $info['rev'], 'title' => $info['title'], 'min' => lms_h5p_min($full)];
+                }
+            }
             $files = [];
             foreach (lms_file_list($full) as [$l, $pth]) $files[] = [$l, !empty($opt['files']) || !lms_local_file($pth) ? $addFile($pth, 'files') : ''];
             $st += ['type' => 'lesson', 'summary' => (string) cms_f($full, 'summary', $lang), 'duration' => (string) ($full['duration'] ?? ''), 'video' => $vid,
@@ -304,17 +323,28 @@ function lms_scorm_export(string $courseSlug, string $lang, array $opt = []): ar
              'color' => preg_match('/^#[0-9a-f]{6}$/i', (string) ($course['color'] ?? '')) ? $course['color'] : '#0369a1',
              't' => array_combine($k = ['start', 'next', 'prev', 'done', 'mark', 'submit', 'retry', 'score', 'passed', 'failed', 'materials', 'contents', 'quiz', 'correct', 'wrong', 'your', 'right_answer', 'complete', 'resume', 'true', 'false', 'unanswered', 'open_note', 'multi'],
                     array_map(fn($x) => lms_tx('sx_' . $x), $k))];
+    $acts = array_filter($steps, fn($s) => !empty($s['h5p']));
+    if ($acts) {
+        $data['t'] += ['h5p_score' => lms_tx('scorm_score', '%s'), 'h5p_best' => lms_tx('h5p_best', '%s'), 'h5p_finished' => lms_tx('h5p_finished'), 'h5p_min' => str_replace('0', '%s', lms_tx('h5p_min', 0)), 'h5p_missing' => lms_tx('h5p_missing')];
+        $data['l10n'] = lms_h5p_l10n($lang);
+    }
     $dir = __DIR__ . '/assets/scorm-player';
     $z->addFromString('index.html', str_replace(['{{TITLE}}', '{{LANG}}'], [cms_e($title), cms_e($lang)], (string) file_get_contents($dir . '/index.html')));
     $z->addFile($dir . '/player.js', 'player.js');
     $z->addFile($dir . '/player.css', 'player.css');
     $z->addFromString('course.js', 'window.COURSE = ' . json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) . ";\n");
     // manifiesto SCORM 1.2: un SCO; los archivos van como dependencias del recurso
-    $files = array_merge(['index.html', 'player.js', 'player.css', 'course.js'], array_keys($added));
+    $own = ['index.html', 'player.js', 'player.css', 'course.js'];
+    if ($acts) {
+        foreach (['h5p.html', 'h5p.js'] as $f) { $z->addFile($dir . '/' . $f, $f); $own[] = $f; }
+        $z->addFile(__DIR__ . '/assets/lms-h5p-frame.css', 'h5p-frame.css'); $own[] = 'h5p-frame.css';
+    }
+    $files = array_merge($own, array_map(fn($f) => implode('/', array_map('rawurlencode', explode('/', $f))), array_keys($added)));
     $id = 'CMS-' . strtoupper(preg_replace('/[^A-Za-z0-9]/', '-', $courseSlug));
     $esc = fn($s) => htmlspecialchars((string) $s, ENT_XML1 | ENT_QUOTES);
-    $quizzes = array_filter($steps, fn($s) => $s['type'] === 'quiz');
-    $mastery = $quizzes ? '<adlcp:masteryscore>' . (int) round(array_sum(array_map(fn($q) => $q['pass'], $quizzes)) / count($quizzes)) . '</adlcp:masteryscore>' : '';
+    $mins = [];   // lo que lleva calificación: las evaluaciones y las actividades con mínimo
+    foreach ($steps as $s) { if ($s['type'] === 'quiz') $mins[] = (int) $s['pass']; elseif (!empty($s['h5p']['min'])) $mins[] = $s['h5p']['min']; }
+    $mastery = $mins ? '<adlcp:masteryscore>' . (int) round(array_sum($mins) / count($mins)) . '</adlcp:masteryscore>' : '';
     $man = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
         . '<manifest identifier="' . $esc($id) . '" version="1.0" xmlns="http://www.imsproject.org/xsd/imscp_rootv1p1p2" xmlns:adlcp="http://www.adlnet.org/xsd/adlcp_rootv1p2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.imsproject.org/xsd/imscp_rootv1p1p2 imscp_rootv1p1p2.xsd http://www.imsglobal.org/xsd/imsmd_rootv1p2p1 imsmd_rootv1p2p1.xsd http://www.adlnet.org/xsd/adlcp_rootv1p2 adlcp_rootv1p2.xsd">' . "\n"
         . "  <metadata><schema>ADL SCORM</schema><schemaversion>1.2</schemaversion></metadata>\n"

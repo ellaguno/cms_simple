@@ -253,6 +253,14 @@ function lms_h5p_text(array $r): string
 
 /* ================================================================== la actividad en la lección */
 
+/** Textos del marco del reproductor (pantalla completa, derechos de uso…) o null para dejar los de serie, en inglés. */
+function lms_h5p_l10n(string $lang): ?array
+{
+    return $lang !== 'es' ? null : ['H5P' => ['fullscreen' => 'Pantalla completa', 'disableFullscreen' => 'Salir de pantalla completa', 'copyrights' => 'Derechos de uso', 'copyrightInformation' => 'Derechos de uso',
+        'copyrightsDescription' => 'Ver los derechos de uso de este contenido.', 'close' => 'Cerrar', 'title' => 'Título', 'author' => 'Autor', 'year' => 'Año', 'source' => 'Fuente', 'license' => 'Licencia', 'by' => 'por',
+        'showMore' => 'Ver más', 'showLess' => 'Ver menos', 'confirmDialogHeader' => 'Confirmar', 'confirmDialogBody' => '¿Quieres continuar? No se puede deshacer.', 'cancelLabel' => 'Cancelar', 'confirmLabel' => 'Confirmar']];
+}
+
 /** HTML de la actividad de una lección (el reproductor lo monta assets/lms-h5p.js). */
 function lms_h5p_html(array $lesson, string $course, ?array $user, bool $staff, string $lang): string
 {
@@ -271,9 +279,7 @@ function lms_h5p_html(array $lesson, string $course, ?array $user, bool $staff, 
             'state' => $user ? lms_h5p_state((string) $user['id'], $course, $slug, $info['rev']) : '',
             't' => ['score' => lms_tx('scorm_score', '%s'), 'best' => lms_tx('h5p_best', '%s'), 'finished' => lms_tx('h5p_finished'), 'done' => lms_tx('done'), 'not_saved' => lms_tx('scorm_not_saved'),
                     'error' => lms_tx('h5p_missing'), 'save_error' => lms_tx('h5p_save_error')]];
-    if ($lang === 'es') $cfg['l10n'] = ['H5P' => ['fullscreen' => 'Pantalla completa', 'disableFullscreen' => 'Salir de pantalla completa', 'copyrights' => 'Derechos de uso', 'copyrightInformation' => 'Derechos de uso',
-        'copyrightsDescription' => 'Ver los derechos de uso de este contenido.', 'close' => 'Cerrar', 'title' => 'Título', 'author' => 'Autor', 'year' => 'Año', 'source' => 'Fuente', 'license' => 'Licencia', 'by' => 'por',
-        'showMore' => 'Ver más', 'showLess' => 'Ver menos', 'confirmDialogHeader' => 'Confirmar', 'confirmDialogBody' => '¿Quieres continuar? No se puede deshacer.', 'cancelLabel' => 'Cancelar', 'confirmLabel' => 'Confirmar']];
+    if ($l10n = lms_h5p_l10n($lang)) $cfg['l10n'] = $l10n;
     $status = $r ? (isset($r['best']) ? lms_tx('h5p_best', (string) (int) $r['best']) : lms_tx('h5p_finished')) : '';
     if (!$user) $status = lms_tx('scorm_not_saved');
     return '<div class="lms-h5p' . ($r && lms_h5p_ok($c, $lesson) ? ' is-done' : '') . '" data-lms-h5p>'

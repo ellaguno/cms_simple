@@ -852,6 +852,10 @@
           var b = new FormData();
           b.append("_csrf", csrf ? csrf.value : ""); b.append("action", chunkAction); b.append("token", token);
           b.append("index", String(i)); b.append("total", String(n)); b.append("offset", String(i * size)); b.append("name", bigFile.name);
+          Array.prototype.forEach.call(f.elements, function (el) {   // los demás campos del formulario (1.62)
+            if (!el.name || el.type === "file" || el.name === "MAX_FILE_SIZE" || b.has(el.name) || el.disabled || ((el.type === "checkbox" || el.type === "radio") && !el.checked)) return;
+            b.append(el.name, el.value);
+          });
           b.append("part", bigFile.slice(i * size, Math.min((i + 1) * size, bigFile.size)), "part");
           return fetch(f.getAttribute("action") || location.href, { method: "POST", body: b, credentials: "same-origin", headers: { "X-CMS-Busy": "1", "Accept": "application/json" } })
             .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, status: r.status, text: t }; }); })

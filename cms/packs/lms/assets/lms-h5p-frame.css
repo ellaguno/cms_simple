@@ -1,0 +1,3 @@
+/* Paquete lms — dentro del marco de una actividad H5P. H5P.Video 1.6 coloca el video de YouTube con una propiedad interna
+   de su API (player.g) que YouTube ya renombró; sin esto el video suena, pero queda fuera del cuadro. */
+.h5p-youtube iframe[id^="h5p-youtube"]{position:absolute;top:0;left:0;width:100%;height:100%}

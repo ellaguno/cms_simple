@@ -200,7 +200,7 @@ function lms_scorm_save(string $uid, string $course, array $lesson, string $sco,
     // ¿todos los SCO terminados?
     $all = true;
     foreach ($ids as $id) if (!in_array((string) ($c['scorm'][$slug][$id]['cmi.core.lesson_status'] ?? ''), ['completed', 'passed'], true)) $all = false;
-    if ($all && empty($c['lessons'][$slug])) $c['lessons'][$slug] = date('Y-m-d H:i');
+    if ($all && empty($c['lessons'][$slug]) && lms_h5p_ok($c, $lesson)) $c['lessons'][$slug] = date('Y-m-d H:i');
     $p['courses'][$course] = $c;
     lms_course_recheck($p, $course, $uid);
     lms_progress_save($uid, $p);
@@ -288,6 +288,7 @@ function lms_scorm_export(string $courseSlug, string $lang, array $opt = []): ar
                 } else $vid = ['kind' => 'file', 'src' => $video, 'poster' => ''];
             }
             if (!empty($full['scorm'])) $warn[] = '«' . $st['title'] . '» es un paquete SCORM: no se puede meter dentro de otro; queda como lección sin contenido.';
+            if (!empty($full['h5p'])) $warn[] = 'La actividad H5P de «' . $st['title'] . '» no se incluye en el paquete SCORM.';
             $files = [];
             foreach (lms_file_list($full) as [$l, $pth]) $files[] = [$l, !empty($opt['files']) || !lms_local_file($pth) ? $addFile($pth, 'files') : ''];
             $st += ['type' => 'lesson', 'summary' => (string) cms_f($full, 'summary', $lang), 'duration' => (string) ($full['duration'] ?? ''), 'video' => $vid,

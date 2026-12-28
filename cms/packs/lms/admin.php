@@ -11,6 +11,7 @@
  *   &tab=importar[&dir=<carpeta>]  subir el .zip de un curso e importarlo (import.php). Desde 1.16 cuelga de Cursos en
  *                                  el menú (botón «Subir e importar un curso» en la lista) y no de Alumnos y avance
  *   &tab=scorm          paquetes SCORM 1.2: subir, crear la lección que lo usa, borrar (scorm.php)
+ *   &tab=h5p            actividades H5P: subir, crear la lección que la usa, borrar (h5p.php)
  *   &scorm_export=<curso>[&videos=1&files=1]  descargar el curso como paquete SCORM 1.2
  */
 declare(strict_types=1);
@@ -145,7 +146,9 @@ if (admin_is_post()) {
         // 1.16: de vuelta al curso importado, en «Videos en YouTube» (el paso que sigue al importar)
         admin_redirect($url(['tab' => 'importar', 'dir' => admin_post('dir')]) . ($ok ? '#videos-youtube' : '#importar-curso'));
     }
-    if ($action === 'import_chunk') {   // 1.16.1: el .zip de un curso llega en trozos (sin el tope de subida del servidor)
+    // 1.16.1: un archivo grande llega en trozos (sin el tope de subida del servidor). Devuelve su ruta al llegar el último;
+    // con los demás responde y termina.
+    $chunkFile = function (string $prefix): string {
         $jsonOut = function (int $code, array $data): void {
             http_response_code($code); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
             echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); exit;
@@ -154,11 +157,11 @@ if (admin_is_post()) {
         $i = (int) admin_post('index'); $n = (int) admin_post('total'); $off = (int) admin_post('offset');
         $f = $_FILES['part'] ?? null;
         if (strlen($tok) < 16 || $n < 1 || $n > 5000 || $i < 0 || $i >= $n || !$f || (int) ($f['error'] ?? 4) !== UPLOAD_ERR_OK)
-            $jsonOut(400, ['error' => 'Llegó un trozo incompleto del .zip. Vuelve a elegir el archivo.']);
+            $jsonOut(400, ['error' => 'Llegó un trozo incompleto del archivo. Vuelve a elegir el archivo.']);
         $tmpDir = CMS_DATA . '/import-tmp';
         if (!is_dir($tmpDir) && !@mkdir($tmpDir, 0755, true)) $jsonOut(500, ['error' => 'No se puede escribir en data/import-tmp/.']);
-        foreach (glob($tmpDir . '/curso-*.zip') ?: [] as $old) if (@filemtime($old) < time() - 86400) @unlink($old);   // restos de subidas a medias
-        $part = $tmpDir . '/curso-' . $tok . '.zip';
+        foreach (glob($tmpDir . '/' . $prefix . '-*.zip') ?: [] as $old) if (@filemtime($old) < time() - 86400) @unlink($old);   // restos de subidas a medias
+        $part = $tmpDir . '/' . $prefix . '-' . $tok . '.zip';
         if ($i === 0) @unlink($part);
         clearstatcache(true, $part);
         if ((is_file($part) ? filesize($part) : 0) !== $off) $jsonOut(409, ['error' => 'Se perdió un trozo en el camino. Vuelve a elegir el archivo.']);
@@ -166,6 +169,10 @@ if (admin_is_post()) {
         if (!$in || !$out) $jsonOut(500, ['error' => 'No se pudo guardar el trozo en data/import-tmp/.']);
         stream_copy_to_stream($in, $out); fclose($in); fclose($out);
         if ($i < $n - 1) $jsonOut(200, ['ok' => true]);
+        return $part;
+    };
+    if ($action === 'import_chunk') {
+        $part = $chunkFile('curso');
         @set_time_limit(0);
         [$ok, $msgs, $dir] = lms_import_upload($part, admin_post('name'));
         @unlink($part);
@@ -215,22 +222,41 @@ if (admin_is_post()) {
         }
         admin_redirect($url(['tab' => 'scorm']));
     }
-    if ($action === 'scorm_lesson') {   // crear la lección que usa un paquete
-        $pkg = lms_scorm_rel(admin_post('pkg'));
-        $man = $pkg !== '' ? lms_scorm_manifest($pkg) : ['error' => 'Paquete no válido.'];
+    if ($action === 'h5p_upload' || $action === 'h5p_chunk') {   // subir una actividad .h5p (en trozos con JavaScript)
+        @set_time_limit(0);
+        $f = $_FILES['file'] ?? null;
+        if ($action === 'h5p_chunk') { $src = $chunkFile('h5p'); $orig = admin_post('name'); }
+        elseif (is_array($f) && ($f['error'] ?? 1) === UPLOAD_ERR_OK) { $src = (string) $f['tmp_name']; $orig = (string) $f['name']; }
+        else { admin_flash('No llegó el archivo (el servidor acepta hasta ' . media_human(media_limit_bytes()) . ' por envío).', 'err'); admin_redirect($url(['tab' => 'h5p'])); }
+        [$ok, $r, $w] = lms_h5p_install($src, admin_post('folder') !== '' ? admin_post('folder') : pathinfo($orig, PATHINFO_FILENAME), !empty($_POST['replace']));
+        if ($action === 'h5p_chunk') @unlink($src);
+        admin_flash($ok ? 'Actividad instalada en /' . $r . '/.' . ($w ? ' ' . implode(' ', $w) : '') : $r, $ok && !$w ? 'ok' : 'err');
+        admin_redirect($url(['tab' => 'h5p']));
+    }
+    if ($action === 'h5p_delete') {
+        $pkg = lms_h5p_rel(admin_post('pkg'));
+        $used = array_filter(cms_items(lms_lesson_type(), false), fn($l) => lms_h5p_rel((string) ($l['h5p'] ?? '')) === $pkg);
+        if ($pkg === '' || $used) admin_flash($used ? 'La usan ' . count($used) . ' lección(es); quítala de ellas primero.' : 'Actividad no válida.', 'err');
+        else { lms_h5p_rmdir(CMS_ROOT . '/' . $pkg); admin_flash('Actividad /' . $pkg . '/ borrada.'); }
+        admin_redirect($url(['tab' => 'h5p']));
+    }
+    if ($action === 'scorm_lesson' || $action === 'h5p_lesson') {   // crear la lección que usa un paquete o una actividad
+        $isH5p = $action === 'h5p_lesson'; $back = $url(['tab' => $isH5p ? 'h5p' : 'scorm']);
+        $pkg = $isH5p ? lms_h5p_rel(admin_post('pkg')) : lms_scorm_rel(admin_post('pkg'));
+        $man = $pkg === '' ? ['error' => 'Paquete no válido.'] : ($isH5p ? lms_h5p_info($pkg) : lms_scorm_manifest($pkg));
         $cs = cms_slugify(admin_post('course'));
-        if (isset($man['error']) || !isset($courses[$cs])) { admin_flash($man['error'] ?? 'Elige el curso.', 'err'); admin_redirect($url(['tab' => 'scorm'])); }
+        if (isset($man['error']) || !isset($courses[$cs])) { admin_flash($man['error'] ?? 'Elige el curso.', 'err'); admin_redirect($back); }
         $title = admin_post('title') !== '' ? admin_post('title') : (string) $man['title'];
-        $slug = cms_slugify($cs . '-' . $title) ?: $cs . '-scorm';
+        $slug = cms_slugify($cs . '-' . $title) ?: $cs . ($isH5p ? '-actividad' : '-scorm');
         $base = $slug; $k = 2;
         while (cms_item(lms_lesson_type(), $slug, false)) $slug = $base . '-' . $k++;
         $es = cms_default_lang(); $now = date('Y-m-d');
         $order = admin_post('order');
         if (!is_numeric($order)) { $order = 0; foreach (lms_lessons($cs, false) as $l) $order = max($order, (float) ($l['order'] ?? 0)); $order++; }
         $ok = cms_item_save(lms_lesson_type(), ['slug' => $slug, 'status' => 'published', 'title' => [$es => $title], 'summary' => [$es => ''], 'course' => $cs, 'order' => $order + 0,
-            'module' => [$es => admin_post('module')], 'scorm' => $pkg, 'video' => '', 'body' => [$es => ''], 'files' => [], 'preview' => false, 'created' => $now, 'updated' => $now]);
+            'module' => [$es => admin_post('module')], 'scorm' => $isH5p ? '' : $pkg, 'h5p' => $isH5p ? $pkg : '', 'h5p_min' => $isH5p && is_numeric(admin_post('min')) ? max(0, min(100, (int) admin_post('min'))) : '', 'video' => '', 'body' => [$es => ''], 'files' => [], 'preview' => false, 'created' => $now, 'updated' => $now]);
         admin_flash($ok ? 'Lección «' . $title . '» creada en «' . $courseTitle($cs) . '» con el paquete.' : 'No se pudo guardar la lección.', $ok ? 'ok' : 'err');
-        admin_redirect($ok ? admin_url('edit', ['type' => lms_lesson_type(), 'slug' => $slug]) : $url(['tab' => 'scorm']));
+        admin_redirect($ok ? admin_url('edit', ['type' => lms_lesson_type(), 'slug' => $slug]) : $back);
     }
     if ($action === 'scorm_delete') {
         $pkg = lms_scorm_rel(admin_post('pkg'));
@@ -345,7 +371,7 @@ if (admin_is_post()) {
 $id = preg_replace('/[^a-f0-9]/', '', (string) ($_GET['id'] ?? ''));
 $course = cms_slugify((string) ($_GET['course'] ?? ''));
 $quiz = cms_slugify((string) ($_GET['quiz'] ?? ''));
-$tab = $course !== '' ? 'cursos' : ($quiz !== '' ? 'evaluaciones' : (in_array((string) ($_GET['tab'] ?? ''), ['cursos', 'importar', 'evaluaciones', 'scorm'], true) ? (string) $_GET['tab'] : 'alumnos'));
+$tab = $course !== '' ? 'cursos' : ($quiz !== '' ? 'evaluaciones' : (in_array((string) ($_GET['tab'] ?? ''), ['cursos', 'importar', 'evaluaciones', 'scorm', 'h5p'], true) ? (string) $_GET['tab'] : 'alumnos'));
 $pending = $quizzes ? $pendingList() : [];
 $stats = $allStats();
 $accessLabel = ['abierto' => 'Abierto', 'cuenta' => 'Con cuenta', 'inscritos' => 'Solo inscritos'];
@@ -365,6 +391,7 @@ else admin_header('Aula: alumnos y avance', $self);
     <a href="<?= cms_e($url(['tab' => 'cursos'])) ?>"<?= $tab === 'cursos' ? ' style="background:#000;color:#fff"' : '' ?>>Cursos (<?= count($courses) ?>)</a>
     <a href="<?= cms_e($url(['tab' => 'evaluaciones'])) ?>"<?= $tab === 'evaluaciones' ? ' style="background:#000;color:#fff"' : '' ?>>Evaluaciones (<?= count($quizzes) ?>)<?= $pending ? ' <span class="ad-pill warn">' . count($pending) . ' por calificar</span>' : '' ?></a>
     <a href="<?= cms_e($url(['tab' => 'scorm'])) ?>"<?= $tab === 'scorm' ? ' style="background:#000;color:#fff"' : '' ?>>SCORM</a>
+    <a href="<?= cms_e($url(['tab' => 'h5p'])) ?>"<?= $tab === 'h5p' ? ' style="background:#000;color:#fff"' : '' ?>>Actividades H5P</a>
   </nav>
   <p class="ad-help" style="margin:0">Público: <a href="<?= cms_e(lms_url('', $lang)) ?>" target="_blank" rel="noopener"><?= cms_e(lms_url('', $lang)) ?></a> · <a href="<?= cms_e(cms_url('list:' . $ct, $lang)) ?>" target="_blank" rel="noopener"><?= cms_e(cms_url('list:' . $ct, $lang)) ?></a> · <a href="<?= admin_url('settings') ?>">Ajustes del aula</a></p>
 </div>
@@ -558,6 +585,7 @@ else admin_header('Aula: alumnos y avance', $self);
 
 <?php elseif ($id !== '' && ($u = lms_user_get($id))): /* ============================== ficha del alumno */
     $mine = $stats[$id] ?? []; unset($mine['_seen']);
+    $h5pRes = array_map(fn($c) => (array) ($c['h5p'] ?? []), lms_progress($id)['courses']);
     $watch = array_map(fn($c) => (array) ($c['watch'] ?? []), lms_progress($id)['courses']); ?>
 <p><a href="<?= cms_e($url()) ?>">← Alumnos</a></p>
 <?php foreach (lms_blocks() as $b) if ($b['email'] === $u['email']): ?>
@@ -613,7 +641,7 @@ else admin_header('Aula: alumnos y avance', $self);
       <tr><td><?= $i + 1 ?></td><td><span class="ad-pill">Evaluación</span> <a href="<?= cms_e($url(['quiz' => $l['slug']])) ?>"><?= cms_e((string) cms_f($l, 'title', $lang)) ?></a></td><td><?= cms_e((string) cms_f($l, 'module', $lang)) ?></td>
         <td><?php if (!$ea): ?>—<?php else: ?><a href="<?= cms_e($url(['quiz' => $l['slug'], 'id' => $id, 'n' => $last['n']])) ?>"><?= isset($e['best']) ? 'Mejor: ' . (int) $e['best'] . ' %' : 'Por calificar' ?></a> · <?= count($ea) ?> intento<?= count($ea) === 1 ? '' : 's' ?><?= !empty($e['passed']) ? ' · <span class="ad-pill on">Aprobada</span>' : '' ?><?= array_filter($ea, fn($a) => $a['status'] === 'pending') ? ' <span class="ad-pill warn">Por calificar</span>' : '' ?><?php endif; ?><?= !empty($e['open']) ? ' <span class="ad-pill warn">Presentándola ahora</span>' : '' ?></td></tr>
 <?php else: $d = (string) ($s['lessons'][$l['slug']] ?? ''); $wv = (int) ($watch[$cs][$l['slug']] ?? 0); ?>
-      <tr><td><?= $i + 1 ?></td><td><a href="<?= admin_url('edit', ['type' => lms_lesson_type(), 'slug' => $l['slug']]) ?>"><?= cms_e((string) cms_f($l, 'title', $lang)) ?></a></td><td><?= cms_e((string) cms_f($l, 'module', $lang)) ?></td><td><?= $d !== '' ? '✓ ' . $ago($d) : '—' ?><?= $wv > 0 ? ' <small class="ad-help" style="display:inline">· video visto ' . $wv . ' %</small>' : '' ?><?php if (($l['scorm'] ?? '') !== '' && ($sd = lms_scorm_data($id, $cs, (string) $l['slug']))): $sm = lms_scorm_summary($sd); ?> <small class="ad-help" style="display:inline">· SCORM: <?= cms_e(lms_scorm_status_text($sm['status'])) ?><?= $sm['score'] !== null ? ' · ' . $sm['score'] . ' %' : '' ?><?= $sm['time'] ? ' · ' . cms_e(lms_minutes_text($sm['time'] / 60)) : '' ?></small><?php endif; ?></td></tr>
+      <tr><td><?= $i + 1 ?></td><td><a href="<?= admin_url('edit', ['type' => lms_lesson_type(), 'slug' => $l['slug']]) ?>"><?= cms_e((string) cms_f($l, 'title', $lang)) ?></a></td><td><?= cms_e((string) cms_f($l, 'module', $lang)) ?></td><td><?= $d !== '' ? '✓ ' . $ago($d) : '—' ?><?= $wv > 0 ? ' <small class="ad-help" style="display:inline">· video visto ' . $wv . ' %</small>' : '' ?><?php if (($l['scorm'] ?? '') !== '' && ($sd = lms_scorm_data($id, $cs, (string) $l['slug']))): $sm = lms_scorm_summary($sd); ?> <small class="ad-help" style="display:inline">· SCORM: <?= cms_e(lms_scorm_status_text($sm['status'])) ?><?= $sm['score'] !== null ? ' · ' . $sm['score'] . ' %' : '' ?><?= $sm['time'] ? ' · ' . cms_e(lms_minutes_text($sm['time'] / 60)) : '' ?></small><?php endif; ?><?php if ($hr = (array) ($h5pRes[$cs][$l['slug']] ?? [])): ?> <small class="ad-help" style="display:inline">· H5P: <?= cms_e(lms_h5p_text($hr)) ?></small><?php endif; ?></td></tr>
 <?php endif; endforeach; ?>
     </tbody>
   </table>
@@ -728,6 +756,53 @@ else admin_header('Aula: alumnos y avance', $self);
           </form>
 <?php endif; ?></td>
         <td class="ad-row-actions"><?php if (empty($usedBy[$rel])): ?><form method="post" class="ad-inline" data-confirm="¿Borrar el paquete /<?= cms_e($rel) ?>/?"><?= admin_csrf_field() ?><input type="hidden" name="action" value="scorm_delete"><input type="hidden" name="pkg" value="<?= cms_e($rel) ?>"><button class="ad-btn ad-btn-sm ad-btn-danger" type="submit">Borrar</button></form><?php endif; ?></td>
+      </tr>
+<?php endforeach; ?>
+    </tbody>
+  </table>
+</section>
+<?php endif; ?>
+
+<?php elseif ($tab === 'h5p'): /* ============================== actividades H5P */
+    $acts = lms_h5p_packages();
+    $usedBy = [];
+    foreach (cms_type(lms_lesson_type()) ? cms_items(lms_lesson_type(), false) : [] as $l) if (($hr = lms_h5p_rel((string) ($l['h5p'] ?? ''))) !== '') $usedBy[$hr][] = $l; ?>
+<?php if (!lms_h5p_player()): ?>
+<div class="ad-flash err">Falta el reproductor: instala o activa el paquete «Aula: actividades interactivas» en <a href="<?= admin_url('catalogo') ?>">Catálogo</a>. Va aparte del núcleo porque su licencia es GPL-3.0. Puedes subir actividades ya, pero no se verán hasta tenerlo.</div>
+<?php endif; ?>
+<section class="ad-box">
+  <h2>Actividades H5P</h2>
+  <p class="ad-help">Videos con preguntas, tarjetas, escenarios, arrastrar y soltar… Se crean en un editor compatible con H5P, como <a href="https://lumi.education/" target="_blank" rel="noopener">Lumi</a> (gratis, para tu computadora), y se sube el archivo <code>.h5p</code>. En un video interactivo usa la dirección de YouTube: así el archivo no pesa. Sube solo archivos de quien confíes: traen código que corre en la página del alumno. Reemplazar una actividad conserva las calificaciones, pero quien iba a medias la empieza de nuevo.</p>
+  <form method="post" enctype="multipart/form-data" class="ad-form" data-busy="Subiendo la actividad…" data-chunked="h5p_chunk">
+    <?= admin_csrf_field() ?><input type="hidden" name="action" value="h5p_upload"><input type="hidden" name="MAX_FILE_SIZE" value="<?= media_limit_bytes() ?>">
+    <div class="ad-two">
+      <div class="ad-field"><label>Archivo .h5p</label><input type="file" name="file" accept=".h5p,.zip" required></div>
+      <div class="ad-field"><label>Nombre de la carpeta (opcional)</label><input type="text" name="folder" placeholder="vacío = el nombre del archivo"></div>
+    </div>
+    <label class="ad-check"><input type="checkbox" name="replace" value="1"> Reemplazar si ya existe</label>
+    <p><button class="ad-btn" type="submit">Subir actividad</button></p>
+  </form>
+</section>
+<?php if ($acts): ?>
+<section class="ad-box">
+  <h2>Instaladas</h2>
+  <table class="ad-table">
+    <thead><tr><th>Actividad</th><th>Tipo</th><th>Lecciones que la usan</th><th></th></tr></thead>
+    <tbody>
+<?php foreach ($acts as $rel => $m): ?>
+      <tr>
+        <td><strong><?= cms_e((string) ($m['title'] ?? $rel)) ?></strong><small class="ad-help"><code><?= cms_e($rel) ?></code></small><?php if (isset($m['error'])): ?><small class="ad-help" style="color:#b45309"><?= cms_e($m['error']) ?></small><?php endif; ?></td>
+        <td><?= cms_e(preg_replace('/^H5P\./', '', (string) ($m['library'] ?? '—'))) ?></td>
+        <td><?php foreach ($usedBy[$rel] ?? [] as $l): ?><div><a href="<?= admin_url('edit', ['type' => lms_lesson_type(), 'slug' => $l['slug']]) ?>"><?= cms_e((string) cms_f($l, 'title', $lang)) ?></a> <small class="ad-help" style="display:inline">· <?= cms_e($courseTitle((string) ($l['course'] ?? ''))) ?></small></div><?php endforeach; ?>
+<?php if (!isset($m['error']) && $courses): ?>
+          <form method="post" class="ad-inline-form" style="margin-top:6px;flex-wrap:wrap">
+            <?= admin_csrf_field() ?><input type="hidden" name="action" value="h5p_lesson"><input type="hidden" name="pkg" value="<?= cms_e($rel) ?>">
+            <select name="course" required aria-label="Curso"><option value="">— curso —</option><?php foreach ($courses as $cs => $c): ?><option value="<?= cms_e($cs) ?>"><?= cms_e($courseTitle($cs)) ?></option><?php endforeach; ?></select>
+            <input type="text" name="title" aria-label="Título" placeholder="<?= cms_e((string) $m['title']) ?>" style="width:180px"> <input type="number" name="order" step="any" aria-label="Orden" placeholder="orden" style="width:80px"> <input type="text" name="module" aria-label="Módulo" placeholder="módulo" style="width:120px"> <input type="number" name="min" min="0" max="100" aria-label="Calificación mínima (%)" placeholder="mínimo %" style="width:95px">
+            <button class="ad-btn ad-btn-sm" type="submit">Crear lección</button>
+          </form>
+<?php endif; ?></td>
+        <td class="ad-row-actions"><?php if (empty($usedBy[$rel])): ?><form method="post" class="ad-inline" data-confirm="¿Borrar la actividad /<?= cms_e($rel) ?>/?"><?= admin_csrf_field() ?><input type="hidden" name="action" value="h5p_delete"><input type="hidden" name="pkg" value="<?= cms_e($rel) ?>"><button class="ad-btn ad-btn-sm ad-btn-danger" type="submit">Borrar</button></form><?php endif; ?></td>
       </tr>
 <?php endforeach; ?>
     </tbody>

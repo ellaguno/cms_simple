@@ -1,7 +1,7 @@
 {
   "name": "Catálogo de cms_simple",
   "desc": "Temas y paquetes de bloques listos para instalar desde Admin → Catálogo.",
-  "updated": "2026-09-19",
+  "updated": "2026-12-28",
   "items": [
     {
       "kind": "theme",
@@ -286,6 +286,25 @@
       "author_url": "https://github.com/ellaguno/cms_simple",
       "inspired": "Agency (Start Bootstrap)",
       "inspired_url": "https://startbootstrap.com/theme/agency"
+    },
+    {
+      "kind": "pack",
+      "key": "aula-interactivas",
+      "label": "Aula: actividades interactivas",
+      "desc": "Reproductor para usar en las lecciones del aula actividades creadas con H5P: videos con preguntas, tarjetas, escenarios, arrastrar y soltar… Se suben los archivos .h5p en Aula → Alumnos y avance → Actividades H5P. No está hecho ni avalado por H5P Group.",
+      "version": "1.0.0",
+      "author": "cms_simple (reproductor: Tunapanda y H5P Group)",
+      "license": "GPL-3.0",
+      "tags": [
+        "aula",
+        "cursos"
+      ],
+      "url": "https://github.com/ellaguno/cms_simple/archive/refs/heads/main.zip",
+      "subdir": "extras/aula-interactivas",
+      "requires": {
+        "cms": "1.62.0"
+      },
+      "author_url": "https://github.com/ellaguno/cms_simple"
     }
   ]
 }

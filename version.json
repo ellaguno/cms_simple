@@ -1,7 +1,7 @@
 {
-  "version": "1.61.1",
-  "date": "2026-12-17",
-  "notes": "Aula (paquete 1.16.1): «Subir e importar un curso» manda el .zip por partes (trozos de hasta 8 MB, con avance en pantalla), así que ya no importa cuánto pese ni el límite de subida del servidor; antes un curso con videos que pasaba de ese límite fallaba con «El servidor respondió 403».\nPanel: cuando algo que se sube pasa del máximo del servidor, el aviso lo dice («El envío pesa 92 MB y el servidor acepta hasta 64 MB») en vez de «Sesión inválida (CSRF)»: PHP descarta el formulario entero, también su llave de sesión. Los formularios con progreso avisan antes de enviar y muestran el motivo que da el servidor.",
+  "version": "1.62.0",
+  "date": "2026-12-28",
+  "notes": "Aula (paquete 1.17): actividades H5P en las lecciones (videos con preguntas, tarjetas, escenarios…). Se suben los .h5p en Aula → Alumnos y avance → Actividades H5P, por partes, y acompañan al video y al contenido de la lección. El aula guarda la calificación y dónde se quedó el alumno; con una calificación mínima, la lección solo se termina al alcanzarla. El reproductor se instala aparte, desde Catálogo: «Aula: actividades interactivas» (GPL-3.0).\nAula (paquete 1.16.1): «Subir e importar un curso» manda el .zip por partes (trozos de hasta 8 MB, con avance en pantalla), así que ya no importa cuánto pese ni el límite de subida del servidor; antes un curso con videos que pasaba de ese límite fallaba con «El servidor respondió 403».\nPanel: cuando algo que se sube pasa del máximo del servidor, el aviso lo dice («El envío pesa 92 MB y el servidor acepta hasta 64 MB») en vez de «Sesión inválida (CSRF)»: PHP descarta el formulario entero, también su llave de sesión. Los formularios con progreso avisan antes de enviar y muestran el motivo que da el servidor.",
   "url": "https://github.com/ellaguno/cms_simple/archive/refs/heads/main.zip",
   "subdir": "cms",
   "min_version": "1.10.0",

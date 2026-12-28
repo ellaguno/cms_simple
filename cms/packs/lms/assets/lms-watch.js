@@ -19,15 +19,19 @@
       var a = []; for (var i = 0; i < N; i++) if (marks[i]) a.push(i);
       try { localStorage.setItem(key, JSON.stringify(a)); } catch (e) {}
     }
+    function enable() {   // si la lección espera además su actividad H5P, el botón sigue esperando
+      btn.removeAttribute('data-lms-need-video');
+      if (!btn.hasAttribute('data-lms-need-h5p')) { btn.disabled = false; btn.removeAttribute('aria-disabled'); }
+    }
     function show(p) {
       p = Math.max(p, sent);
       if (note && !done) note.textContent = note.dataset.tpl.replace('%d', p);
-      if (btn && p >= need) { btn.disabled = false; btn.removeAttribute('aria-disabled'); var h = document.querySelector('[data-lms-need-note]'); if (h) h.hidden = true; }
+      if (btn && p >= need) { enable(); var h = document.querySelector('[data-lms-need-note]'); if (h) h.hidden = true; }
     }
     function finished() {
       done = true;
       if (note) { note.textContent = note.dataset.done; note.classList.add('is-done'); }
-      if (btn) { btn.disabled = false; btn.removeAttribute('aria-disabled'); }
+      if (btn) enable();
     }
     function body(p) {
       var f = new FormData();

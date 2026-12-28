@@ -35,6 +35,11 @@ $needVideo = $track && !$done && $S['video_mode'] === 'exigir' && $watched < $S[
 $pkg = lms_scorm_rel((string) ($item['scorm'] ?? ''));
 $man = $pkg !== '' && $can ? lms_scorm_manifest($pkg) : null;
 if ($pkg !== '') $track = false;
+// actividad H5P: acompaña al video y al contenido; sin video ni SCORM va antes del contenido
+$h5p = $can && $course ? lms_h5p_html($item, (string) $course['slug'], $user, $staff, $lang) : '';
+$h5pMin = lms_h5p_min($item);
+$needH5p = $h5pMin && $user && $course && !$done && !lms_h5p_ok((array) (lms_progress($user['id'])['courses'][$course['slug']] ?? []), $item);
+$h5pFirst = $pkg === '' && !lms_has_video($item);
 ?>
 <section class="phead lms-head lms-head-lesson">
   <div class="wrap phead-in">
@@ -104,7 +109,9 @@ if ($pkg !== '') $track = false;
 <?php else: ?>
         <?= lms_video($item, $title) ?>
 <?php endif; ?>
+        <?= $h5pFirst ? $h5p : '' ?>
         <div class="rte lms-body"><?= cms_content((string) cms_f($item, 'body', $lang)) ?></div>
+        <?= $h5pFirst ? '' : $h5p ?>
 <?php if ($files = lms_files($item)): ?>
         <div class="lms-files">
           <h2 class="lms-h3"><?= cms_e(lms_tx('materials')) ?></h2>
@@ -135,10 +142,11 @@ if ($pkg !== '') $track = false;
 <?php else: ?>
             <input type="hidden" name="done" value="1">
             <?php if ($next && lms_can_view($course, $next)): ?><input type="hidden" name="next" value="<?= cms_e($lurl($next)) ?>"><?php endif; ?>
-            <button class="btn" type="submit"<?= $needVideo ? ' disabled aria-disabled="true" data-lms-need-video' : '' ?>><?= lms_icon('done') ?> <?= cms_e($next && lms_can_view($course, $next) ? lms_tx(lms_is_quiz($next) ? 'mark_next_q' : 'mark_next') : lms_tx('mark_done')) ?></button>
+            <button class="btn" type="submit"<?= $needVideo || $needH5p ? ' disabled aria-disabled="true"' : '' ?><?= $needVideo ? ' data-lms-need-video' : '' ?><?= $needH5p ? ' data-lms-need-h5p' : '' ?>><?= lms_icon('done') ?> <?= cms_e($next && lms_can_view($course, $next) ? lms_tx(lms_is_quiz($next) ? 'mark_next_q' : 'mark_next') : lms_tx('mark_done')) ?></button>
 <?php endif; ?>
           </form>
 <?php if ($needVideo): ?>          <p class="note lms-need" data-lms-need-note><?= cms_e(lms_tx('video_need', $S['video_pct'])) ?></p><?php endif; ?>
+<?php if ($needH5p): ?>          <p class="note lms-need" data-lms-need-h5p-note><?= cms_e(lms_tx('h5p_need', $h5pMin)) ?></p><?php endif; ?>
 <?php elseif (!$user && !$staff): ?>
           <p class="note"><a href="<?= cms_e(lms_url('entrar', null, ['r' => lms_here()])) ?>"><?= cms_e(lms_tx('login_to_save')) ?></a></p>
 <?php endif; ?>

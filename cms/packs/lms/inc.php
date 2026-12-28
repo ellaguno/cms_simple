@@ -31,6 +31,7 @@ if (!function_exists('lms_settings')) {
     require_once __DIR__ . '/cert.php';
     require_once __DIR__ . '/moodle.php';
     require_once __DIR__ . '/scorm.php';
+    require_once __DIR__ . '/h5p.php';
 
     /* ================================================================== ajustes y textos */
 
@@ -243,6 +244,13 @@ if (!function_exists('lms_settings')) {
             'scorm_full'     => ['es' => 'Pantalla completa', 'en' => 'Full screen'],
             'scorm_contents' => ['es' => 'Partes de la lección', 'en' => 'Parts of the lesson'],
             'scorm_missing'  => ['es' => 'El paquete de esta lección no está disponible.', 'en' => 'This lesson package is not available.'],
+            'h5p_best'       => ['es' => 'Tu mejor calificación: %s %%', 'en' => 'Your best score: %s%%'],
+            'h5p_finished'   => ['es' => 'Actividad terminada', 'en' => 'Activity completed'],
+            'h5p_min'        => ['es' => 'Mínimo para aprobar: %d %%', 'en' => 'Passing score: %d%%'],
+            'h5p_need'       => ['es' => 'Obtén al menos %d %% en la actividad para terminar la lección.', 'en' => 'Score at least %d%% in the activity to complete the lesson.'],
+            'err_h5p'        => ['es' => 'Primero alcanza la calificación mínima de la actividad.', 'en' => 'Reach the passing score of the activity first.'],
+            'h5p_missing'    => ['es' => 'La actividad de esta lección no está disponible.', 'en' => 'This lesson activity is not available.'],
+            'h5p_save_error' => ['es' => 'no se pudo guardar; revisa tu conexión y recarga la página', 'en' => 'could not be saved; check your connection and reload the page'],
             'sx_start'       => ['es' => 'Empezar', 'en' => 'Start'],
             'sx_next'        => ['es' => 'Siguiente', 'en' => 'Next'],
             'sx_prev'        => ['es' => 'Anterior', 'en' => 'Previous'],
@@ -380,6 +388,7 @@ if (!function_exists('lms_settings')) {
         if (!isset($users[$id])) return false;
         unset($users[$id]);
         @unlink(lms_progress_file($id));
+        lms_h5p_state_wipe($id);
         return lms_users_save($users);
     }
 
@@ -428,7 +437,7 @@ if (!function_exists('lms_settings')) {
     {
         $p = lms_progress($uid);
         if (!isset($p['courses'][$course])) return true;
-        if ($wipe) unset($p['courses'][$course]);
+        if ($wipe) { unset($p['courses'][$course]); lms_h5p_state_wipe($uid, $course); }
         else unset($p['courses'][$course]['enrolled'], $p['courses'][$course]['by']);
         return lms_progress_save($uid, $p);
     }
@@ -481,6 +490,7 @@ if (!function_exists('lms_settings')) {
         $done = !empty($c['lessons'][$lesson]);
         $S = lms_settings();
         $mark = !$done && $pct >= $S['video_pct'] && $S['video_mode'] !== 'manual';
+        if ($mark && ($l = cms_item(lms_lesson_type(), $lesson, false)) && !lms_h5p_ok($c, $l)) $mark = false;   // 1.17: su actividad H5P pide un mínimo
         if ($pct <= $old && !$mark) return ['pct' => $old, 'done' => $done];
         $c['watch'][$lesson] = max($old, $pct);
         if (empty($c['enrolled'])) { $c['enrolled'] = date('Y-m-d H:i'); $c['by'] = 'alumno'; }
@@ -906,7 +916,7 @@ if (!function_exists('lms_settings')) {
     /* ---- archivos de las lecciones: videos y materiales en uploads/ o en una carpeta propia (Archivos y carpetas) */
 
     /** Carpetas raíz que no son "propias": sus archivos no se protegen ni se sirven por el aula. */
-    function lms_core_dirs(): array { return ['cms', 'site', 'themes', 'packs', 'data', 'admin', 'uploads', 'tools', 'scorm']; }
+    function lms_core_dirs(): array { return ['cms', 'site', 'themes', 'packs', 'data', 'admin', 'uploads', 'tools', 'scorm', 'h5p']; }
 
     /** Ruta relativa limpia de un archivo local ("capacitacion/x/v.mp4", "/uploads/…" → sin barra inicial) o '' si es externo. */
     function lms_rel(string $path): string
@@ -1268,12 +1278,15 @@ if (!function_exists('lms_settings')) {
     function lms_route(array $seg, string $lang): ?array
     {
         if (($seg[0] ?? '') !== lms_settings()['route']) return null;
-        // /aula/sco/<lección>/<archivo…>: un archivo de un paquete SCORM, a quien puede ver la lección
-        if (($seg[1] ?? '') === 'sco' && count($seg) >= 4) {
+        // /aula/sco/<lección>/<archivo…> y /aula/h5p/<lección>/v<versión>/<archivo…>: un archivo de un paquete SCORM o de
+        // una actividad H5P, a quien puede ver la lección
+        if (in_array($seg[1] ?? '', ['sco', 'h5p'], true) && count($seg) >= 4) {
+            $h5p = $seg[1] === 'h5p';
+            if ($h5p && preg_match('/^v\d+$/', (string) $seg[3])) array_splice($seg, 3, 1);
             lms_staff();
             $lesson = cms_type(lms_lesson_type()) ? (cms_item(lms_lesson_type(), cms_slugify((string) $seg[2])) ?? (lms_staff() ? cms_item(lms_lesson_type(), cms_slugify((string) $seg[2]), false) : null)) : null;
             $course = $lesson ? (lms_course(lms_lesson_course($lesson)) ?? (lms_staff() ? lms_course(lms_lesson_course($lesson), false) : null)) : null;
-            $pkg = $lesson ? lms_scorm_rel((string) ($lesson['scorm'] ?? '')) : '';
+            $pkg = !$lesson ? '' : ($h5p ? lms_h5p_rel((string) ($lesson['h5p'] ?? '')) : lms_scorm_rel((string) ($lesson['scorm'] ?? '')));
             $relf = implode('/', array_map('rawurldecode', array_slice($seg, 3)));
             $file = $pkg !== '' && strpos($relf, '..') === false ? realpath(CMS_ROOT . '/' . $pkg . '/' . $relf) : false;
             $base = $pkg !== '' ? realpath(CMS_ROOT . '/' . $pkg) : false;
@@ -1394,6 +1407,7 @@ if (!function_exists('lms_settings')) {
                 $done = ($_POST['done'] ?? '1') === '1';
                 if ($done && lms_settings()['video_mode'] === 'exigir' && lms_has_video($lesson) && lms_watched($user['id'], (string) $course['slug'], (string) $lesson['slug']) < lms_settings()['video_pct'])
                     lms_redirect($back . '?ok=video');
+                if ($done && !lms_h5p_ok((array) (lms_progress($user['id'])['courses'][$course['slug']] ?? []), $lesson)) lms_redirect($back . '?ok=h5p');
                 lms_mark($user['id'], (string) $course['slug'], (string) $lesson['slug'], $done);
                 $st = lms_stats((string) $course['slug'], $user);
                 if ($done && $st['total'] > 0 && $st['done'] >= $st['total']) lms_redirect(cms_url('item:' . lms_course_type(), $lang, $course['slug']) . '?ok=completed');
@@ -1420,6 +1434,28 @@ if (!function_exists('lms_settings')) {
                 if (!$user || !lms_csrf_ok() || !$lesson || !$course || !is_array($cmi) || !lms_can_view($course, $lesson)) { http_response_code(403); echo '{"ok":false}'; exit; }
                 $r = lms_scorm_save($user['id'], (string) $course['slug'], $lesson, (string) ($_POST['sco'] ?? ''), $cmi);
                 echo json_encode(['ok' => true] + $r);
+                exit;
+
+            case 'h5p':   // POST del reproductor H5P: {lesson, rev} y {finished, score, max} o {state}; responde JSON
+                header('Content-Type: application/json; charset=utf-8');
+                $slug = cms_slugify((string) ($_POST['lesson'] ?? ''));
+                $lesson = $post && $slug !== '' && cms_type(lms_lesson_type()) ? cms_item(lms_lesson_type(), $slug) : null;
+                $course = $lesson ? lms_course(lms_lesson_course($lesson)) : null;
+                $rel = $lesson ? lms_h5p_rel((string) ($lesson['h5p'] ?? '')) : '';
+                if (!$user || !lms_csrf_ok() || !$course || $rel === '' || !lms_can_view($course, $lesson)) { http_response_code(403); echo '{"ok":false}'; exit; }
+                $cs = (string) $course['slug'];
+                if (!empty($_POST['finished'])) {
+                    [$sc, $mx] = [$_POST['score'] ?? '', $_POST['max'] ?? ''];
+                    if (!is_numeric($sc) || !is_numeric($mx) || !is_finite((float) $sc) || !is_finite((float) $mx)) { http_response_code(400); echo '{"ok":false}'; exit; }
+                    $r = lms_h5p_result($user['id'], $cs, $lesson, (float) $sc, (float) $mx);
+                    if (!$r['saved']) http_response_code(500);
+                    echo json_encode(['ok' => $r['saved']] + $r);
+                    exit;
+                }
+                $rev = (string) (lms_h5p_info($rel)['rev'] ?? '');   // si la actividad se reemplazó con la página abierta, su estado ya no sirve
+                $raw = $_POST['state'] ?? '';
+                $ok = is_string($raw) && $rev !== '' && $rev === ($_POST['rev'] ?? '') && lms_h5p_state_save($user['id'], $cs, $slug, $rev, (string) base64_decode(strrev($raw), true));
+                echo json_encode(['ok' => $ok]);
                 exit;
 
             case 'constancia':   // ?c=<curso>: la constancia del alumno (o, para el panel, &u=<alumno>)
@@ -1491,6 +1527,7 @@ if (!function_exists('lms_settings')) {
         $err = (string) ($GLOBALS['lms_error'] ?? '');
         if ($err !== '') return '<p class="form-msg err lms-msg" role="alert">' . cms_e($err) . '</p>';
         if (($_GET['ok'] ?? '') === 'video') return '<p class="form-msg err lms-msg" role="alert">' . cms_e(lms_tx('err_video')) . '</p>';
+        if (($_GET['ok'] ?? '') === 'h5p') return '<p class="form-msg err lms-msg" role="alert">' . cms_e(lms_tx('err_h5p')) . '</p>';
         $ok = ['saved' => 'ok_saved', 'welcome' => 'ok_welcome', 'completed' => 'ok_completed', 'quiz' => 'ok_quiz'][(string) ($_GET['ok'] ?? '')] ?? '';
         return $ok !== '' ? '<p class="form-msg ok lms-msg" role="status">' . cms_e(lms_tx($ok)) . '</p>' : '';
     }

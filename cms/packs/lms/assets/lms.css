@@ -313,3 +313,8 @@ textarea.lms-q-input{min-height:7rem;resize:vertical}
 .lms-find-all button{width:100%;text-align:left;padding:.55rem .7rem;border:0;border-top:1px solid var(--lms-line);background:transparent;color:var(--lms-accent);font:inherit;font-size:.9rem;cursor:pointer}
 .lms-filters .lms-find{margin:0;max-width:none;flex:1}
 @media (max-width:560px){.lms-find-key{display:none}.lms-find-box .btn{padding-inline:.7rem}}
+/* actividades H5P (1.17) */
+.lms-h5p{margin:0 0 2rem}
+.lms-h5p-stage{border-radius:var(--lms-radius);overflow:hidden;border:1px solid var(--lms-line);background:#fff;min-height:120px}
+.lms-h5p-stage.is-error{padding:1.2rem;min-height:0;color:#b91c1c}
+.lms-h5p.is-done [data-h5p-status]{color:var(--lms-ok)}
